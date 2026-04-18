@@ -1,0 +1,72 @@
+{
+    "commands": {
+        "now": {
+            "implemented": true,
+            "has_tests": true
+        },
+        "forecast": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "history": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "air": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "marine": {
+            "implemented": false,
+            "has_tests": false
+        }
+    },
+    "formats": {
+        "text": {
+            "implemented": true,
+            "has_tests": true
+        },
+        "json": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "csv": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "table": {
+            "implemented": false,
+            "has_tests": false
+        }
+    },
+    "options": {
+        "units_metric": {
+            "implemented": true,
+            "has_tests": false
+        },
+        "units_imperial": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "config_file": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "caching": {
+            "implemented": false,
+            "has_tests": false
+        },
+        "shell_completions": {
+            "implemented": false,
+            "has_tests": false
+        }
+    },
+    "summary": {
+        "commands_implemented": 1,
+        "commands_total": 5,
+        "formats_implemented": 1,
+        "formats_total": 4,
+        "options_implemented": 1,
+        "options_total": 5
+    }
+}
