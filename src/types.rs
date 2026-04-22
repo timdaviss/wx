@@ -111,22 +111,14 @@ impl DailyWeather {
     /// assert_eq!(days[0].weather_code, 2);
     /// ```
     pub fn days(&self) -> impl Iterator<Item = DayRecord<'_>> {
-        self.time.iter()
-            .zip(self.weather_code.iter())
-            .zip(self.temperature_2m_max.iter())
-            .zip(self.temperature_2m_min.iter())
-            .zip(self.precipitation_sum.iter())
-            .zip(self.wind_speed_10m_max.iter())
-            .map(|(((((date, &weather_code), &temperature_2m_max), &temperature_2m_min), &precipitation_sum), &wind_speed_10m_max)| {
-                DayRecord {
-                    date: date.as_str(),
-                    weather_code,
-                    temperature_2m_max,
-                    temperature_2m_min,
-                    precipitation_sum,
-                    wind_speed_10m_max,
-                }
-            })
+        (0..self.time.len()).map(move |i| DayRecord {
+            date: self.time[i].as_str(),
+            weather_code: self.weather_code[i],
+            temperature_2m_max: self.temperature_2m_max[i],
+            temperature_2m_min: self.temperature_2m_min[i],
+            precipitation_sum: self.precipitation_sum[i],
+            wind_speed_10m_max: self.wind_speed_10m_max[i],
+        })
     }
 }
 
@@ -234,18 +226,12 @@ impl MarineHourly {
     /// assert!((hours[0].wave_height - 1.2).abs() < 0.001);
     /// ```
     pub fn hours(&self) -> impl Iterator<Item = HourRecord<'_>> {
-        self.time.iter()
-            .zip(self.wave_height.iter())
-            .zip(self.wave_period.iter())
-            .zip(self.wave_direction.iter())
-            .map(|(((time, &wave_height), &wave_period), &wave_direction)| {
-                HourRecord {
-                    time: time.as_str(),
-                    wave_height,
-                    wave_period,
-                    wave_direction,
-                }
-            })
+        (0..self.time.len()).map(move |i| HourRecord {
+            time: self.time[i].as_str(),
+            wave_height: self.wave_height[i],
+            wave_period: self.wave_period[i],
+            wave_direction: self.wave_direction[i],
+        })
     }
 }
 
