@@ -229,6 +229,44 @@ mod tests {
     }
 
     #[test]
+    fn test_history_imperial_csv_output_contains_imperial_units() {
+        // Verify that format_forecast_csv produces correct field values and
+        // unit strings when the underlying data comes from the imperial fixture —
+        // closing the gap where history's CSV output path was only tested with
+        // metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london_imperial.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::csv::format_forecast_csv(&display_name, &history);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 day rows
+        assert_eq!(lines.len(), 4, "expected header + 3 day rows");
+        assert!(lines[0].contains("date"), "header should contain 'date'");
+        assert!(lines[1].contains("2026-01-01"), "first data row should contain start date");
+        assert!(
+            lines[1].contains("46.6"),
+            "first data row should contain imperial max temp 46.6"
+        );
+        assert!(
+            output.contains("\u{b0}F"),
+            "CSV output should contain °F temperature unit"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "CSV output should contain mp/h wind unit"
+        );
+        assert!(
+            output.contains("inch"),
+            "CSV output should contain inch precipitation unit"
+        );
+    }
+
+    #[test]
     fn test_history_london_csv_output_is_valid_csv() {
         let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
         let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
