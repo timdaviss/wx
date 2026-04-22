@@ -22,8 +22,12 @@ fn validate_date(date: &str, field: &str) -> Result<()> {
         bail!("Invalid {field} date '{date}': expected YYYY-MM-DD format");
     }
 
-    let month: u8 = parts[1].parse().unwrap_or(0);
-    let day: u8 = parts[2].parse().unwrap_or(0);
+    let month: u8 = parts[1]
+        .parse()
+        .map_err(|_| anyhow::anyhow!("Invalid {field} date '{date}': month is not a valid number"))?;
+    let day: u8 = parts[2]
+        .parse()
+        .map_err(|_| anyhow::anyhow!("Invalid {field} date '{date}': day is not a valid number"))?;
 
     if !(1..=12).contains(&month) {
         bail!("Invalid {field} date '{date}': month {month} is not in range 01–12");
