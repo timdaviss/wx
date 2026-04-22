@@ -414,6 +414,46 @@ mod tests {
     }
 
     #[test]
+    fn test_now_imperial_table_output_contains_imperial_units() {
+        // Verify that format_current_table produces correct field values and
+        // unit strings when the underlying data comes from the imperial fixture —
+        // closing the gap where the `now` table output path was only tested with
+        // metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body =
+            std::fs::read_to_string("tests/fixtures/now_london_imperial.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::table::format_current_table(&display_name, &weather);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(
+            output.contains("\u{b0}F"),
+            "table output should contain °F temperature unit"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "table output should contain mp/h wind unit"
+        );
+        assert!(
+            output.contains("60.4"),
+            "table output should contain temperature value 60.4 °F"
+        );
+        assert!(
+            output.contains("8.5"),
+            "table output should contain wind speed 8.5 mp/h"
+        );
+        assert!(
+            output.contains("38"),
+            "table output should contain humidity 38%"
+        );
+        assert!(output.contains('─'), "table output should contain separator");
+    }
+
+    #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
         // Return an empty results array to simulate a location that isn't found.
