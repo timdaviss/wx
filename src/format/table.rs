@@ -101,15 +101,10 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
     out.push_str(&"─".repeat(separator_total));
     out.push('\n');
 
-    for ((((date, desc), high), low), (precip, wind)) in dates.iter()
-        .zip(descriptions.iter())
-        .zip(highs.iter())
-        .zip(lows.iter())
-        .zip(precips.iter().zip(winds.iter()))
-    {
+    for i in 0..dates.len() {
         out.push_str(&format!(
             "{:<w_date$}  {:<w_desc$}  {:<w_high$}  {:<w_low$}  {:<w_precip$}  {}\n",
-            date, desc, high, low, precip, wind,
+            dates[i], descriptions[i], highs[i], lows[i], precips[i], winds[i],
         ));
     }
 
@@ -153,14 +148,10 @@ pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     out.push_str(&"\u{2500}".repeat(separator_total));
     out.push('\n');
 
-    for (((time, height), period), direction) in times.iter()
-        .zip(heights.iter())
-        .zip(periods.iter())
-        .zip(directions.iter())
-    {
+    for i in 0..times.len() {
         out.push_str(&format!(
             "{:<w_time$}  {:<w_height$}  {:<w_period$}  {}\n",
-            time, height, period, direction,
+            times[i], heights[i], periods[i], directions[i],
         ));
     }
 
