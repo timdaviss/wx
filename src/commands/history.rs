@@ -390,6 +390,51 @@ mod tests {
     }
 
     #[test]
+    fn test_history_imperial_table_output_contains_imperial_units() {
+        // Verify that format_forecast_table produces the correct unit strings
+        // (°F, mp/h, inch) and temperature values when the underlying data
+        // comes from the imperial fixture — closing the gap where history's
+        // table output path was only tested with metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london_imperial.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::table::format_forecast_table(&display_name, &history);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains('─'), "table output should contain separator");
+        assert!(output.contains("Date"), "table output should contain 'Date' header");
+        assert!(output.contains("High"), "table output should contain 'High' header");
+        assert!(output.contains("Low"), "table output should contain 'Low' header");
+        assert!(output.contains("2026-01-01"), "table output should contain first date");
+        assert!(output.contains("2026-01-02"), "table output should contain second date");
+        assert!(output.contains("2026-01-03"), "table output should contain third date");
+        assert!(
+            output.contains("\u{b0}F"),
+            "table output should contain °F temperature unit"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "table output should contain mp/h wind unit"
+        );
+        assert!(
+            output.contains("inch"),
+            "table output should contain inch precipitation unit"
+        );
+        assert!(
+            output.contains("46.6"),
+            "table output should contain first day max temperature in °F"
+        );
+        assert!(
+            output.contains("36.1"),
+            "table output should contain first day min temperature in °F"
+        );
+    }
+
+    #[test]
     fn test_history_imperial_output_contains_imperial_units() {
         let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
         let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
