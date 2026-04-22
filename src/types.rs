@@ -1,13 +1,13 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Response from Open-Meteo geocoding API.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct GeocodingResponse {
     #[serde(default)]
     pub results: Vec<GeocodingResult>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct GeocodingResult {
     pub name: String,
     pub latitude: f64,
@@ -31,13 +31,13 @@ impl GeocodingResult {
 }
 
 /// Response from Open-Meteo current weather endpoint.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct CurrentWeatherResponse {
     pub current: CurrentWeather,
     pub current_units: CurrentWeatherUnits,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct CurrentWeather {
     pub temperature_2m: f64,
     pub weather_code: i32,
@@ -46,7 +46,7 @@ pub struct CurrentWeather {
     pub time: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct CurrentWeatherUnits {
     pub temperature_2m: String,
     pub wind_speed_10m: String,
