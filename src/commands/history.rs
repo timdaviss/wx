@@ -237,6 +237,45 @@ mod tests {
         assert!(lines[1].contains("8.1"), "first data row should contain max temp");
     }
 
+    #[test]
+    fn test_history_imperial_json_output_contains_imperial_units() {
+        // Verify that format_forecast_json produces correct field values and
+        // unit strings when the underlying data comes from the imperial fixture.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london_imperial.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::json::format_forecast_json(&display_name, &history);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
+        assert!(
+            (parsed["days"][0]["temperature_max"].as_f64().unwrap() - 46.6).abs() < 0.001,
+            "unexpected temperature_max in imperial JSON output"
+        );
+        assert_eq!(
+            parsed["days"][0]["temperature_unit"].as_str().unwrap(),
+            "\u{b0}F",
+            "temperature unit should be °F"
+        );
+        assert_eq!(
+            parsed["days"][0]["wind_speed_unit"].as_str().unwrap(),
+            "mp/h",
+            "wind speed unit should be mp/h"
+        );
+        assert_eq!(
+            parsed["days"][0]["precipitation_unit"].as_str().unwrap(),
+            "inch",
+            "precipitation unit should be inch"
+        );
+    }
+
     // ── URL and API parameter tests ───────────────────────────────────────────
 
     #[test]
