@@ -122,6 +122,35 @@ mod tests {
     // ── run() smoke tests ─────────────────────────────────────────────────────
 
     #[test]
+    fn test_history_london_imperial_run_succeeds() {
+        // Verify that run() with Units::Imperial completes successfully for all
+        // four output formats — closing the gap where the history command's
+        // run() was only smoke-tested with metric units and never exercised the
+        // full pipeline (date validation → geocode → fetch_history with imperial
+        // params → render) with imperial units.
+        for format in [
+            OutputFormat::Text,
+            OutputFormat::Json,
+            OutputFormat::Csv,
+            OutputFormat::Table,
+        ] {
+            let mock = mock_with_london_imperial();
+            let args = HistoryArgs {
+                location: "london".to_string(),
+                start: "2026-01-01".to_string(),
+                end: "2026-01-03".to_string(),
+                format,
+                units: Units::Imperial,
+            };
+            let result = run(&mock, &args);
+            assert!(
+                result.is_ok(),
+                "history run() with imperial units failed: {result:?}"
+            );
+        }
+    }
+
+    #[test]
     fn test_history_london_text() {
         let mock = mock_with_london();
         let args = HistoryArgs {
