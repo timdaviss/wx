@@ -35,8 +35,8 @@
             "has_tests": true
         },
         "table": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         }
     },
     "options": {
@@ -64,7 +64,7 @@
     "summary": {
         "commands_implemented": 2,
         "commands_total": 5,
-        "formats_implemented": 3,
+        "formats_implemented": 4,
         "formats_total": 4,
         "options_implemented": 1,
         "options_total": 5

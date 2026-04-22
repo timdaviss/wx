@@ -35,6 +35,10 @@ pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
             let output = format::csv::format_current_csv(&display_name, &weather);
             print!("{output}");
         }
+        OutputFormat::Table => {
+            let output = format::table::format_current_table(&display_name, &weather);
+            print!("{output}");
+        }
     }
 
     Ok(())
@@ -197,6 +201,34 @@ mod tests {
         assert_eq!(lines.len(), 2, "expected header + 1 data row");
         assert!(lines[0].contains("location"), "header should contain 'location'");
         assert!(lines[1].contains("15.8"), "data row should contain temperature");
+    }
+
+    #[test]
+    fn test_now_london_table_succeeds() {
+        let mock = mock_with_london();
+        let args = NowArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Table,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "Table format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_now_london_table_output_is_aligned() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body = std::fs::read_to_string("tests/fixtures/now_london.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::table::format_current_table(&display_name, &weather);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains("15.8"), "table output should contain temperature");
+        assert!(output.contains("°C"), "table output should contain unit");
+        assert!(output.contains('─'), "table output should contain separator");
     }
 
     #[test]

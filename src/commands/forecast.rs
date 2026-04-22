@@ -40,6 +40,10 @@ pub fn run(client: &dyn HttpClient, args: &ForecastArgs) -> Result<()> {
             let output = format::csv::format_forecast_csv(&display_name, &forecast);
             print!("{output}");
         }
+        OutputFormat::Table => {
+            let output = format::table::format_forecast_table(&display_name, &forecast);
+            print!("{output}");
+        }
     }
 
     Ok(())
@@ -175,6 +179,37 @@ mod tests {
         assert!(lines[0].contains("date"), "header should contain 'date'");
         assert!(lines[1].contains("17.4"), "first data row should contain max temp");
         assert!(lines[1].contains("2026-04-18"), "first data row should contain first date");
+    }
+
+    #[test]
+    fn test_forecast_london_table_succeeds() {
+        let mock = mock_with_london();
+        let args = ForecastArgs {
+            location: "london".to_string(),
+            days: 3,
+            format: OutputFormat::Table,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "Table format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_forecast_london_table_output_has_header_and_rows() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let forecast_body =
+            std::fs::read_to_string("tests/fixtures/forecast_london.json").unwrap();
+        let forecast: crate::types::ForecastResponse =
+            serde_json::from_str(&forecast_body).unwrap();
+
+        let output = crate::format::table::format_forecast_table(&display_name, &forecast);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains("Date"), "table output should contain 'Date' header");
+        assert!(output.contains("2026-04-18"), "table output should contain first date");
+        assert!(output.contains("17.4"), "table output should contain max temperature");
+        assert!(output.contains('─'), "table output should contain separator");
     }
 
     #[test]

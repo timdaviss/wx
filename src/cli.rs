@@ -46,4 +46,6 @@ pub enum OutputFormat {
     Json,
     /// Comma-separated values, one row per result
     Csv,
+    /// Aligned columnar table
+    Table,
 }
