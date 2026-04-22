@@ -160,6 +160,33 @@ mod tests {
         assert!(result.is_ok(), "table format should succeed: {result:?}");
     }
 
+    #[test]
+    fn test_history_london_table_output_has_content() {
+        // Verify that format_forecast_table produces the expected location,
+        // column headers, dates, and temperature values when built from the
+        // history fixture — mirroring the analogous test in forecast.rs.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::table::format_forecast_table(&display_name, &history);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains("Date"), "table output should contain 'Date' header");
+        assert!(output.contains("High"), "table output should contain 'High' header");
+        assert!(output.contains("Low"), "table output should contain 'Low' header");
+        assert!(output.contains("2026-01-01"), "table output should contain first date");
+        assert!(output.contains("2026-01-02"), "table output should contain second date");
+        assert!(output.contains("2026-01-03"), "table output should contain third date");
+        assert!(output.contains("8.1"), "table output should contain max temperature 8.1");
+        assert!(output.contains("2.3"), "table output should contain min temperature 2.3");
+        assert!(output.contains("°C"), "table output should contain temperature unit");
+        assert!(output.contains('─'), "table output should contain separator");
+    }
+
     // ── output content tests ──────────────────────────────────────────────────
 
     #[test]
