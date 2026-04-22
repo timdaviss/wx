@@ -30,13 +30,25 @@ pub fn format_current(location: &str, weather: &CurrentWeatherResponse) -> Strin
 /// Format a multi-day forecast as human-readable text.
 ///
 /// Outputs one line per day with date, description, high/low temperatures,
-/// precipitation, and maximum wind speed.
+/// precipitation, and maximum wind speed.  The description column is padded
+/// to the width of the longest description in the data so columns stay
+/// aligned regardless of the weather codes present.
 pub fn format_forecast(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
     let t_unit = &units.temperature_2m_max;
     let p_unit = &units.precipitation_sum;
     let w_unit = &units.wind_speed_10m_max;
+
+    // Compute the width needed for the description column from the actual data
+    // so the temperature columns stay aligned even for long descriptions like
+    // "Thunderstorm with heavy hail" (28 chars).
+    let desc_width = daily
+        .weather_code
+        .iter()
+        .map(|&code| weather_description(code).len())
+        .max()
+        .unwrap_or(0);
 
     let mut out = format!("{location}\n");
 
@@ -50,7 +62,7 @@ pub fn format_forecast(location: &str, forecast: &ForecastResponse) -> String {
     for (((((date, &code), &t_max), &t_min), &precip), &wind) in iter {
         let description = weather_description(code);
         out.push_str(&format!(
-            "{date}  {description:<22}  {t_max}{t_unit} / {t_min}{t_unit}  \
+            "{date}  {description:<desc_width$}  {t_max}{t_unit} / {t_min}{t_unit}  \
              Precip: {precip}{p_unit}  Wind: {wind}{w_unit}\n"
         ));
     }
@@ -254,6 +266,43 @@ mod tests {
         let output = format_forecast("London", &sample_forecast());
         let lines: Vec<&str> = output.lines().collect();
         assert_eq!(lines.len(), 4, "expected 1 header + 3 day lines");
+    }
+
+    #[test]
+    fn test_format_forecast_long_description_aligns_columns() {
+        // Weather code 99 → "Thunderstorm with heavy hail" (28 chars), which is
+        // longer than the old hardcoded width of 22.  With dynamic desc_width,
+        // the temperature column must start at the same character position for
+        // every row — verified by finding the "/" separator at an equal offset.
+        let forecast = ForecastResponse {
+            daily: DailyWeather {
+                time: vec!["2026-04-18".to_string(), "2026-04-19".to_string()],
+                weather_code: vec![2, 99], // "Partly cloudy" (13) vs "Thunderstorm with heavy hail" (28)
+                temperature_2m_max: vec![17.4, 14.1],
+                temperature_2m_min: vec![9.2, 10.5],
+                precipitation_sum: vec![0.0, 4.2],
+                wind_speed_10m_max: vec![18.5, 24.3],
+            },
+            daily_units: DailyWeatherUnits {
+                temperature_2m_max: "\u{b0}C".to_string(),
+                temperature_2m_min: "\u{b0}C".to_string(),
+                precipitation_sum: "mm".to_string(),
+                wind_speed_10m_max: "km/h".to_string(),
+            },
+        };
+        let output = format_forecast("London", &forecast);
+        let lines: Vec<&str> = output.lines().collect();
+        // lines[0] = location, lines[1] and lines[2] = data rows
+        let slash_pos_1 = lines[1].find('/').expect("day 1 row should contain '/'" );
+        let slash_pos_2 = lines[2].find('/').expect("day 2 row should contain '/'" );
+        assert_eq!(
+            slash_pos_1,
+            slash_pos_2,
+            "'/' separating high/low should appear at the same column in every row; \
+             got {slash_pos_1} vs {slash_pos_2}\nrow 1: {}\nrow 2: {}",
+            lines[1],
+            lines[2],
+        );
     }
 
     // ── format_marine tests ───────────────────────────────────────────────────
