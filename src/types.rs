@@ -90,7 +90,55 @@ pub fn weather_description(code: i32) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::weather_description;
+    use super::*;
+
+    #[test]
+    fn test_display_name_name_only() {
+        let result = GeocodingResult {
+            name: "Atlantis".to_string(),
+            latitude: 0.0,
+            longitude: 0.0,
+            country: None,
+            admin1: None,
+        };
+        assert_eq!(result.display_name(), "Atlantis");
+    }
+
+    #[test]
+    fn test_display_name_with_admin1_only() {
+        let result = GeocodingResult {
+            name: "Springfield".to_string(),
+            latitude: 0.0,
+            longitude: 0.0,
+            country: None,
+            admin1: Some("Illinois".to_string()),
+        };
+        assert_eq!(result.display_name(), "Springfield, Illinois");
+    }
+
+    #[test]
+    fn test_display_name_with_country_only() {
+        let result = GeocodingResult {
+            name: "Monaco".to_string(),
+            latitude: 0.0,
+            longitude: 0.0,
+            country: Some("Monaco".to_string()),
+            admin1: None,
+        };
+        assert_eq!(result.display_name(), "Monaco, Monaco");
+    }
+
+    #[test]
+    fn test_display_name_with_admin1_and_country() {
+        let result = GeocodingResult {
+            name: "London".to_string(),
+            latitude: 51.5085,
+            longitude: -0.1257,
+            country: Some("United Kingdom".to_string()),
+            admin1: Some("England".to_string()),
+        };
+        assert_eq!(result.display_name(), "London, England, United Kingdom");
+    }
 
     #[test]
     fn test_clear_sky() {
