@@ -829,6 +829,87 @@ mod tests {
         assert!(output.contains("35"), "should contain US AQI from fixture");
     }
 
+    #[test]
+    fn test_format_air_table_all_fields_from_fixture() {
+        // Verify that format_air_table produces correct values for every field
+        // it emits when built from the air fixture — closing the gap where
+        // test_air_table_from_fixture only checked location, pm2_5, and us_aqi
+        // while leaving pm10 (14.7), european_aqi (22), the measurement
+        // timestamp (2026-04-18T18:00), the AQI category ("Good"), the
+        // concentration unit (μg/m³), and separator presence unvalidated
+        // against real fixture data.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json")
+            .expect("fixture air_london.json");
+        let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = format_air_table(&display_name, &air);
+
+        // location — uses geocoded display name
+        assert!(
+            output.contains("London"),
+            "table output should contain location from fixture"
+        );
+
+        // measurement timestamp embedded in the title line
+        assert!(
+            output.contains("2026-04-18T18:00"),
+            "table output should contain the measurement timestamp from fixture"
+        );
+
+        // PM2.5 value and concentration unit
+        assert!(
+            output.contains("8.2"),
+            "table output should contain PM2.5 value 8.2 from fixture"
+        );
+        assert!(
+            output.contains("\u{03bc}g/m\u{00b3}"),
+            "table output should contain concentration unit \u{03bc}g/m\u{00b3} from fixture"
+        );
+
+        // PM10 value (this is the field left unchecked by test_air_table_from_fixture)
+        assert!(
+            output.contains("14.7"),
+            "table output should contain PM10 value 14.7 from fixture"
+        );
+
+        // US AQI raw integer value
+        assert!(
+            output.contains("35"),
+            "table output should contain US AQI value 35 from fixture"
+        );
+
+        // US AQI category string
+        assert!(
+            output.contains("Good"),
+            "table output should contain AQI category 'Good' for AQI 35 from fixture"
+        );
+
+        // European AQI value (also left unchecked by test_air_table_from_fixture)
+        assert!(
+            output.contains("22"),
+            "table output should contain European AQI value 22 from fixture"
+        );
+
+        // separator line
+        assert!(
+            output.contains('\u{2500}'),
+            "table output should contain a separator line"
+        );
+
+        // line count: title + separator + 4 data rows = 6 lines
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(
+            lines.len(),
+            6,
+            "expected title + separator + 4 data rows = 6 lines, got: {}",
+            lines.len()
+        );
+    }
+
     // ── render_key_value_table helper ─────────────────────────────────────────
 
     #[test]
