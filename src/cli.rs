@@ -67,6 +67,10 @@ pub struct AirArgs {
 pub struct MarineArgs {
     /// Location name (city, coastal town, etc.)
     pub location: String,
+
+    /// Output format
+    #[arg(long, default_value = "text")]
+    pub format: OutputFormat,
 }
 
 #[derive(Parser, Debug)]

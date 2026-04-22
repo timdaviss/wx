@@ -2,6 +2,7 @@ use anyhow::Result;
 
 use crate::cli::MarineArgs;
 use crate::client::HttpClient;
+use crate::format;
 use crate::geocode::geocode;
 use crate::types::MarineResponse;
 
@@ -17,43 +18,18 @@ fn fetch_marine(client: &dyn HttpClient, lat: f64, lon: f64) -> Result<MarineRes
     Ok(marine)
 }
 
-/// Format marine conditions as human-readable text.
-fn format_marine(location: &str, marine: &MarineResponse) -> String {
-    let mut out = format!("Marine Conditions — {location}\n");
-    out.push_str(&format!(
-        "{:<20} {:>8} {:>8} {:>10}\n",
-        "Time", "Wave Ht", "Period", "Direction"
-    ));
-    out.push_str(&format!(
-        "{:<20} {:>8} {:>8} {:>10}\n",
-        "----",
-        marine.hourly_units.wave_height,
-        marine.hourly_units.wave_period,
-        marine.hourly_units.wave_direction,
-    ));
-    for i in 0..marine.hourly.time.len() {
-        out.push_str(&format!(
-            "{:<20} {:>8.1} {:>8.1} {:>10.0}\n",
-            marine.hourly.time[i],
-            marine.hourly.wave_height[i],
-            marine.hourly.wave_period[i],
-            marine.hourly.wave_direction[i],
-        ));
-    }
-    out
-}
-
 /// Run the `wx marine` command.
 pub fn run(client: &dyn HttpClient, args: &MarineArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let marine = fetch_marine(client, lat, lon)?;
-    print!("{}", format_marine(&display_name, &marine));
+    format::render_marine(&display_name, &marine, &args.format);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::OutputFormat;
     use crate::client::MockHttpClient;
 
     fn mock_with_london() -> MockHttpClient {
@@ -73,13 +49,47 @@ mod tests {
     // ── run() smoke tests ─────────────────────────────────────────────────────
 
     #[test]
-    fn test_marine_london_succeeds() {
+    fn test_marine_london_text_succeeds() {
         let mock = mock_with_london();
         let args = MarineArgs {
             location: "london".to_string(),
+            format: OutputFormat::Text,
         };
         let result = run(&mock, &args);
-        assert!(result.is_ok(), "marine command failed: {result:?}");
+        assert!(result.is_ok(), "marine text format failed: {result:?}");
+    }
+
+    #[test]
+    fn test_marine_london_json_succeeds() {
+        let mock = mock_with_london();
+        let args = MarineArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Json,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "marine JSON format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_marine_london_csv_succeeds() {
+        let mock = mock_with_london();
+        let args = MarineArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Csv,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "marine CSV format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_marine_london_table_succeeds() {
+        let mock = mock_with_london();
+        let args = MarineArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Table,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "marine Table format should succeed: {result:?}");
     }
 
     #[test]
@@ -89,6 +99,7 @@ mod tests {
 
         let args = MarineArgs {
             location: "atlantis".to_string(),
+            format: OutputFormat::Text,
         };
         let result = run(&mock, &args);
         assert!(result.is_err(), "expected error for unknown location");
@@ -146,37 +157,37 @@ mod tests {
         assert_eq!(marine.hourly_units.wave_direction, "°");
     }
 
-    // ── format_marine tests ───────────────────────────────────────────────────
+    // ── format output tests ───────────────────────────────────────────────────
 
     #[test]
-    fn test_format_marine_contains_location() {
+    fn test_marine_text_contains_location() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
-        let output = format_marine("London, England, United Kingdom", &marine);
+        let output = crate::format::text::format_marine("London, England, United Kingdom", &marine);
         assert!(output.contains("London"), "output should contain location");
     }
 
     #[test]
-    fn test_format_marine_contains_wave_height() {
+    fn test_marine_text_contains_wave_height() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
-        let output = format_marine("London", &marine);
+        let output = crate::format::text::format_marine("London", &marine);
         assert!(output.contains("1.2"), "output should contain wave height 1.2");
     }
 
     #[test]
-    fn test_format_marine_contains_wave_period() {
+    fn test_marine_text_contains_wave_period() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
-        let output = format_marine("London", &marine);
+        let output = crate::format::text::format_marine("London", &marine);
         assert!(output.contains("6.5"), "output should contain wave period 6.5");
     }
 
     #[test]
-    fn test_format_marine_contains_timestamp() {
+    fn test_marine_text_contains_timestamp() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
-        let output = format_marine("London", &marine);
+        let output = crate::format::text::format_marine("London", &marine);
         assert!(
             output.contains("2026-04-18T00:00"),
             "output should contain first timestamp"
@@ -184,22 +195,58 @@ mod tests {
     }
 
     #[test]
-    fn test_format_marine_contains_units_header() {
+    fn test_marine_text_contains_units_header() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
-        let output = format_marine("London", &marine);
+        let output = crate::format::text::format_marine("London", &marine);
         assert!(output.contains('m'), "output should include wave height unit m");
         assert!(output.contains('s'), "output should include wave period unit s");
     }
 
     #[test]
-    fn test_format_marine_row_count() {
+    fn test_marine_text_row_count() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
-        let output = format_marine("London", &marine);
-        // header line + units line + 3 data rows + trailing newline
+        let output = crate::format::text::format_marine("London", &marine);
         let lines: Vec<&str> = output.lines().collect();
         // 1 title + 1 column header + 1 units row + 3 data rows = 6
         assert_eq!(lines.len(), 6, "expected 6 lines, got:\n{output}");
+    }
+
+    #[test]
+    fn test_marine_json_output_is_valid_json() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::json::format_marine_json(&display_name, &marine);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["hours"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn test_marine_csv_output_has_header() {
+        let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::csv::format_marine_csv("London", &marine);
+        let first_line = output.lines().next().unwrap();
+        assert!(first_line.contains("location"), "CSV header should contain 'location'");
+        assert!(first_line.contains("wave_height"), "CSV header should contain 'wave_height'");
+    }
+
+    #[test]
+    fn test_marine_table_output_has_separator() {
+        let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::table::format_marine_table("London", &marine);
+        assert!(output.contains('─'), "table output should have a separator line");
+        assert!(output.contains("1.2"), "table output should contain wave height from fixture");
     }
 }

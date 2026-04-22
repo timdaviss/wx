@@ -1,4 +1,4 @@
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse};
+use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as human-readable text.
 pub fn format_current(location: &str, weather: &CurrentWeatherResponse) -> String {
@@ -49,6 +49,35 @@ pub fn format_forecast(location: &str, forecast: &ForecastResponse) -> String {
         ));
     }
 
+    out
+}
+
+/// Format hourly marine conditions as human-readable text.
+///
+/// Outputs a header row, a units row, and one row per hour with the
+/// timestamp, wave height, wave period, and wave direction.
+pub fn format_marine(location: &str, marine: &MarineResponse) -> String {
+    let mut out = format!("Marine Conditions — {location}\n");
+    out.push_str(&format!(
+        "{:<20} {:>8} {:>8} {:>10}\n",
+        "Time", "Wave Ht", "Period", "Direction"
+    ));
+    out.push_str(&format!(
+        "{:<20} {:>8} {:>8} {:>10}\n",
+        "----",
+        marine.hourly_units.wave_height,
+        marine.hourly_units.wave_period,
+        marine.hourly_units.wave_direction,
+    ));
+    for i in 0..marine.hourly.time.len() {
+        out.push_str(&format!(
+            "{:<20} {:>8.1} {:>8.1} {:>10.0}\n",
+            marine.hourly.time[i],
+            marine.hourly.wave_height[i],
+            marine.hourly.wave_period[i],
+            marine.hourly.wave_direction[i],
+        ));
+    }
     out
 }
 
@@ -183,5 +212,75 @@ mod tests {
         let output = format_forecast("London", &sample_forecast());
         let lines: Vec<&str> = output.lines().collect();
         assert_eq!(lines.len(), 4, "expected 1 header + 3 day lines");
+    }
+
+    // ── format_marine tests ───────────────────────────────────────────────────
+
+    fn sample_marine() -> crate::types::MarineResponse {
+        use crate::types::{MarineHourly, MarineHourlyUnits, MarineResponse};
+        MarineResponse {
+            hourly: MarineHourly {
+                time: vec![
+                    "2026-04-18T00:00".to_string(),
+                    "2026-04-18T01:00".to_string(),
+                ],
+                wave_height: vec![1.2, 1.1],
+                wave_period: vec![6.5, 6.3],
+                wave_direction: vec![240.0, 238.0],
+            },
+            hourly_units: MarineHourlyUnits {
+                wave_height: "m".to_string(),
+                wave_period: "s".to_string(),
+                wave_direction: "\u{b0}".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_format_marine_contains_location() {
+        let output = format_marine("London, England, United Kingdom", &sample_marine());
+        assert!(
+            output.contains("London"),
+            "output should contain location name"
+        );
+    }
+
+    #[test]
+    fn test_format_marine_contains_wave_height() {
+        let output = format_marine("London", &sample_marine());
+        assert!(output.contains("1.2"), "output should contain wave height 1.2");
+    }
+
+    #[test]
+    fn test_format_marine_contains_wave_period() {
+        let output = format_marine("London", &sample_marine());
+        assert!(output.contains("6.5"), "output should contain wave period 6.5");
+    }
+
+    #[test]
+    fn test_format_marine_contains_timestamp() {
+        let output = format_marine("London", &sample_marine());
+        assert!(
+            output.contains("2026-04-18T00:00"),
+            "output should contain first timestamp"
+        );
+    }
+
+    #[test]
+    fn test_format_marine_row_count() {
+        let output = format_marine("London", &sample_marine());
+        // 1 title + 1 column header + 1 units row + 2 data rows = 5 lines
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 5, "expected 5 lines, got:\n{output}");
+    }
+
+    #[test]
+    fn test_format_marine_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/marine_london.json")
+            .expect("fixture marine_london.json");
+        let marine: crate::types::MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine("London", &marine);
+        assert!(output.contains("1.2"), "should contain wave height from fixture");
+        assert!(output.contains("6.5"), "should contain wave period from fixture");
     }
 }

@@ -1,4 +1,4 @@
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse};
+use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as a CSV string.
 ///
@@ -68,6 +68,43 @@ pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> Strin
             p_unit = p_unit,
             wind = daily.wind_speed_10m_max[i],
             w_unit = w_unit,
+        ));
+    }
+
+    out
+}
+
+/// Format hourly marine conditions as a CSV string.
+///
+/// Outputs a header row followed by one data row per hour with the location,
+/// timestamp, wave height, wave period, and wave direction.
+/// Fields that contain commas are quoted per RFC 4180.
+pub fn format_marine_csv(location: &str, marine: &MarineResponse) -> String {
+    let hourly = &marine.hourly;
+    let units = &marine.hourly_units;
+
+    let mut out = String::new();
+    // Header row
+    out.push_str(
+        "location,time,wave_height,wave_height_unit,wave_period,wave_period_unit,wave_direction,wave_direction_unit\n",
+    );
+
+    let loc = escape_csv(location);
+    let ht_unit = escape_csv(&units.wave_height);
+    let per_unit = escape_csv(&units.wave_period);
+    let dir_unit = escape_csv(&units.wave_direction);
+
+    for i in 0..hourly.time.len() {
+        out.push_str(&format!(
+            "{loc},{time},{height},{ht_unit},{period},{per_unit},{direction},{dir_unit}\n",
+            loc = loc,
+            time = hourly.time[i],
+            height = hourly.wave_height[i],
+            ht_unit = ht_unit,
+            period = hourly.wave_period[i],
+            per_unit = per_unit,
+            direction = hourly.wave_direction[i],
+            dir_unit = dir_unit,
         ));
     }
 
@@ -350,5 +387,86 @@ mod tests {
         assert_eq!(lines.len(), 4, "expected header + 3 day rows");
         assert!(output.contains("17.4"), "should contain max temp from fixture");
         assert!(output.contains("2026-04-18"), "should contain date from fixture");
+    }
+
+    // ── format_marine_csv ──────────────────────────────────────────────────
+
+    fn sample_marine() -> MarineResponse {
+        use crate::types::{MarineHourly, MarineHourlyUnits};
+        MarineResponse {
+            hourly: MarineHourly {
+                time: vec![
+                    "2026-04-18T00:00".to_string(),
+                    "2026-04-18T01:00".to_string(),
+                ],
+                wave_height: vec![1.2, 1.1],
+                wave_period: vec![6.5, 6.3],
+                wave_direction: vec![240.0, 238.0],
+            },
+            hourly_units: MarineHourlyUnits {
+                wave_height: "m".to_string(),
+                wave_period: "s".to_string(),
+                wave_direction: "\u{b0}".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_marine_csv_has_header_row() {
+        let output = format_marine_csv("London", &sample_marine());
+        let first_line = output.lines().next().unwrap();
+        assert!(first_line.contains("location"), "header should contain 'location'");
+        assert!(first_line.contains("wave_height"), "header should contain 'wave_height'");
+        assert!(first_line.contains("wave_period"), "header should contain 'wave_period'");
+        assert!(first_line.contains("wave_direction"), "header should contain 'wave_direction'");
+    }
+
+    #[test]
+    fn test_marine_csv_row_count() {
+        let output = format_marine_csv("London", &sample_marine());
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 2 hour rows
+        assert_eq!(lines.len(), 3, "expected header + 2 hour rows");
+    }
+
+    #[test]
+    fn test_marine_csv_contains_wave_values() {
+        let output = format_marine_csv("London", &sample_marine());
+        assert!(output.contains("1.2"), "should contain wave height");
+        assert!(output.contains("6.5"), "should contain wave period");
+        assert!(output.contains("240"), "should contain wave direction");
+    }
+
+    #[test]
+    fn test_marine_csv_contains_timestamp() {
+        let output = format_marine_csv("London", &sample_marine());
+        assert!(output.contains("2026-04-18T00:00"), "should contain first timestamp");
+    }
+
+    #[test]
+    fn test_marine_csv_field_count_consistent() {
+        let output = format_marine_csv("London", &sample_marine());
+        let mut lines = output.lines();
+        let header_count = lines.next().unwrap().split(',').count();
+        for line in lines {
+            assert_eq!(
+                line.split(',').count(),
+                header_count,
+                "all rows should have the same field count"
+            );
+        }
+    }
+
+    #[test]
+    fn test_marine_csv_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/marine_london.json")
+            .expect("fixture marine_london.json");
+        let marine: MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine_csv("London, England, United Kingdom", &marine);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 hour rows
+        assert_eq!(lines.len(), 4, "expected header + 3 hour rows");
+        assert!(output.contains("1.2"), "should contain wave height from fixture");
+        assert!(output.contains("2026-04-18T00:00"), "should contain timestamp from fixture");
     }
 }

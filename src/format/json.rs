@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse};
+use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as a JSON string.
 ///
@@ -79,6 +79,37 @@ pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> Stri
     let value = json!({
         "location": location,
         "days": days,
+    });
+
+    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
+}
+
+/// Format hourly marine conditions as a JSON string.
+///
+/// Outputs a JSON object with a `location` field and an `hours` array.
+/// Each element in `hours` contains the timestamp, wave height, wave
+/// period, and wave direction together with their unit strings.
+pub fn format_marine_json(location: &str, marine: &MarineResponse) -> String {
+    let hourly = &marine.hourly;
+    let units = &marine.hourly_units;
+
+    let hours: Vec<serde_json::Value> = (0..hourly.time.len())
+        .map(|i| {
+            json!({
+                "time": hourly.time[i],
+                "wave_height": hourly.wave_height[i],
+                "wave_height_unit": units.wave_height,
+                "wave_period": hourly.wave_period[i],
+                "wave_period_unit": units.wave_period,
+                "wave_direction": hourly.wave_direction[i],
+                "wave_direction_unit": units.wave_direction,
+            })
+        })
+        .collect();
+
+    let value = json!({
+        "location": location,
+        "hours": hours,
     });
 
     serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
@@ -300,5 +331,77 @@ mod tests {
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
         assert!((parsed["days"][0]["temperature_max"].as_f64().unwrap() - 17.4).abs() < 0.001);
+    }
+
+    // ── format_marine_json ───────────────────────────────────────────────────
+
+    fn sample_marine() -> MarineResponse {
+        use crate::types::{MarineHourly, MarineHourlyUnits};
+        MarineResponse {
+            hourly: MarineHourly {
+                time: vec![
+                    "2026-04-18T00:00".to_string(),
+                    "2026-04-18T01:00".to_string(),
+                ],
+                wave_height: vec![1.2, 1.1],
+                wave_period: vec![6.5, 6.3],
+                wave_direction: vec![240.0, 238.0],
+            },
+            hourly_units: MarineHourlyUnits {
+                wave_height: "m".to_string(),
+                wave_period: "s".to_string(),
+                wave_direction: "\u{b0}".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_marine_json_is_valid_json() {
+        let output = format_marine_json("London", &sample_marine());
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("output is not valid JSON: {e}\n---\n{output}"));
+        assert!(parsed.is_object());
+    }
+
+    #[test]
+    fn test_marine_json_contains_location() {
+        let output = format_marine_json("London, England, United Kingdom", &sample_marine());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(
+            parsed["location"].as_str().unwrap(),
+            "London, England, United Kingdom"
+        );
+    }
+
+    #[test]
+    fn test_marine_json_hours_count() {
+        let output = format_marine_json("London", &sample_marine());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(parsed["hours"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_marine_json_hour_fields() {
+        let output = format_marine_json("London", &sample_marine());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        let h0 = &parsed["hours"][0];
+        assert_eq!(h0["time"].as_str().unwrap(), "2026-04-18T00:00");
+        assert!((h0["wave_height"].as_f64().unwrap() - 1.2).abs() < 0.001);
+        assert_eq!(h0["wave_height_unit"].as_str().unwrap(), "m");
+        assert!((h0["wave_period"].as_f64().unwrap() - 6.5).abs() < 0.001);
+        assert_eq!(h0["wave_period_unit"].as_str().unwrap(), "s");
+        assert!((h0["wave_direction"].as_f64().unwrap() - 240.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_marine_json_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/marine_london.json")
+            .expect("fixture marine_london.json");
+        let marine: MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine_json("London, England, United Kingdom", &marine);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["hours"].as_array().unwrap().len(), 3);
+        assert!((parsed["hours"][0]["wave_height"].as_f64().unwrap() - 1.2).abs() < 0.001);
     }
 }

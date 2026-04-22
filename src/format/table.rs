@@ -1,4 +1,4 @@
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse};
+use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as an aligned two-column table.
 ///
@@ -128,6 +128,69 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
             lows[i],
             precips[i],
             winds[i],
+        ));
+    }
+
+    out
+}
+
+/// Format hourly marine conditions as a padded columnar table.
+///
+/// The table has a title line, a header row, and a separator, followed by
+/// one row per hour. Column widths are computed from the actual data so
+/// values never overflow their column.
+///
+/// Example output:
+/// ```text
+/// Marine Conditions — London, England, United Kingdom
+/// Time                 Wave Ht  Period   Direction
+/// ───────────────────────────────────────────────────
+/// 2026-04-18T00:00     1.2 m    6.5 s    240 °
+/// ```
+pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
+    let hourly = &marine.hourly;
+    let units = &marine.hourly_units;
+    let count = hourly.time.len();
+
+    // Pre-render every cell value.
+    let times: Vec<&str> = hourly.time.iter().map(String::as_str).collect();
+    let heights: Vec<String> = hourly
+        .wave_height
+        .iter()
+        .map(|h| format!("{h:.1} {}", units.wave_height))
+        .collect();
+    let periods: Vec<String> = hourly
+        .wave_period
+        .iter()
+        .map(|p| format!("{p:.1} {}", units.wave_period))
+        .collect();
+    let directions: Vec<String> = hourly
+        .wave_direction
+        .iter()
+        .map(|d| format!("{:.0} {}", d, units.wave_direction))
+        .collect();
+
+    // Compute column widths.
+    let w_time = column_width("Time", times.iter().map(|s| s.len()));
+    let w_height = column_width("Wave Ht", heights.iter().map(|s| s.len()));
+    let w_period = column_width("Period", periods.iter().map(|s| s.len()));
+    // Last column — no right-padding needed.
+    let w_direction = column_width("Direction", directions.iter().map(|s| s.len()));
+
+    let separator_total = w_time + 2 + w_height + 2 + w_period + 2 + w_direction;
+
+    let mut out = format!("Marine Conditions — {location}\n");
+    out.push_str(&format!(
+        "{:<w_time$}  {:<w_height$}  {:<w_period$}  Direction\n",
+        "Time", "Wave Ht", "Period",
+    ));
+    out.push_str(&"\u{2500}".repeat(separator_total));
+    out.push('\n');
+
+    for i in 0..count {
+        out.push_str(&format!(
+            "{:<w_time$}  {:<w_height$}  {:<w_period$}  {}\n",
+            times[i], heights[i], periods[i], directions[i],
         ));
     }
 
@@ -365,6 +428,86 @@ mod tests {
         assert!(output.contains("London"), "should contain location from fixture");
         assert!(output.contains("17.4"), "should contain max temp from fixture");
         assert!(output.contains("2026-04-18"), "should contain date from fixture");
+    }
+
+    // ── format_marine_table ────────────────────────────────────────────────────
+
+    fn sample_marine() -> MarineResponse {
+        use crate::types::{MarineHourly, MarineHourlyUnits};
+        MarineResponse {
+            hourly: MarineHourly {
+                time: vec![
+                    "2026-04-18T00:00".to_string(),
+                    "2026-04-18T01:00".to_string(),
+                ],
+                wave_height: vec![1.2, 1.1],
+                wave_period: vec![6.5, 6.3],
+                wave_direction: vec![240.0, 238.0],
+            },
+            hourly_units: MarineHourlyUnits {
+                wave_height: "m".to_string(),
+                wave_period: "s".to_string(),
+                wave_direction: "\u{b0}".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_marine_table_contains_location() {
+        let output = format_marine_table("London, England, United Kingdom", &sample_marine());
+        assert!(
+            output.contains("London"),
+            "output should contain location"
+        );
+    }
+
+    #[test]
+    fn test_marine_table_has_header_row() {
+        let output = format_marine_table("London", &sample_marine());
+        assert!(output.contains("Time"), "header should contain 'Time'");
+        assert!(output.contains("Wave Ht"), "header should contain 'Wave Ht'");
+        assert!(output.contains("Period"), "header should contain 'Period'");
+        assert!(output.contains("Direction"), "header should contain 'Direction'");
+    }
+
+    #[test]
+    fn test_marine_table_has_separator() {
+        let output = format_marine_table("London", &sample_marine());
+        assert!(output.contains('\u{2500}'), "output should contain a separator line");
+    }
+
+    #[test]
+    fn test_marine_table_contains_wave_values() {
+        let output = format_marine_table("London", &sample_marine());
+        assert!(output.contains("1.2"), "output should contain wave height 1.2");
+        assert!(output.contains("6.5"), "output should contain wave period 6.5");
+        assert!(output.contains("240"), "output should contain wave direction 240");
+    }
+
+    #[test]
+    fn test_marine_table_contains_timestamps() {
+        let output = format_marine_table("London", &sample_marine());
+        assert!(output.contains("2026-04-18T00:00"), "should contain first timestamp");
+        assert!(output.contains("2026-04-18T01:00"), "should contain second timestamp");
+    }
+
+    #[test]
+    fn test_marine_table_line_count() {
+        // title + header + separator + 2 data rows = 5 lines
+        let output = format_marine_table("London", &sample_marine());
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 5, "expected title + header + separator + 2 data rows");
+    }
+
+    #[test]
+    fn test_marine_table_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/marine_london.json")
+            .expect("fixture marine_london.json");
+        let marine: MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine_table("London, England, United Kingdom", &marine);
+        assert!(output.contains("London"), "should contain location from fixture");
+        assert!(output.contains("1.2"), "should contain wave height from fixture");
+        assert!(output.contains("2026-04-18T00:00"), "should contain timestamp from fixture");
     }
 
     // ── column_width helper ───────────────────────────────────────────────────
