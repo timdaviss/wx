@@ -133,6 +133,36 @@ pub fn us_aqi_category(aqi: i32) -> &'static str {
     }
 }
 
+/// Response from Open-Meteo marine API.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct MarineResponse {
+    pub hourly: MarineHourly,
+    pub hourly_units: MarineHourlyUnits,
+}
+
+/// Hourly marine data returned by Open-Meteo.
+///
+/// Each field is a parallel array indexed by hour.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct MarineHourly {
+    /// ISO 8601 datetime strings, one per hour.
+    pub time: Vec<String>,
+    /// Significant wave height (m), one per hour.
+    pub wave_height: Vec<f64>,
+    /// Mean wave period (s), one per hour.
+    pub wave_period: Vec<f64>,
+    /// Mean wave direction (°), one per hour.
+    pub wave_direction: Vec<f64>,
+}
+
+/// Unit strings for the marine hourly fields.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct MarineHourlyUnits {
+    pub wave_height: String,
+    pub wave_period: String,
+    pub wave_direction: String,
+}
+
 /// Map WMO weather codes to human-readable descriptions.
 pub fn weather_description(code: i32) -> &'static str {
     match code {

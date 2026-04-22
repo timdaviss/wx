@@ -20,6 +20,9 @@ pub enum Command {
 
     /// Get current air quality (PM2.5, PM10, AQI)
     Air(AirArgs),
+
+    /// Get hourly marine / wave conditions
+    Marine(MarineArgs),
 }
 
 #[derive(Parser, Debug)]
@@ -57,6 +60,12 @@ pub struct ForecastArgs {
 #[derive(Parser, Debug)]
 pub struct AirArgs {
     /// Location name (city, address, etc.)
+    pub location: String,
+}
+
+#[derive(Parser, Debug)]
+pub struct MarineArgs {
+    /// Location name (city, coastal town, etc.)
     pub location: String,
 }
 
