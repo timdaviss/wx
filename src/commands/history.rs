@@ -1,0 +1,411 @@
+use anyhow::{bail, Result};
+
+use crate::cli::{HistoryArgs, OutputFormat, Units};
+use crate::client::HttpClient;
+use crate::format;
+use crate::geocode::geocode;
+use crate::types::ForecastResponse;
+
+/// Validate that a date string is in YYYY-MM-DD format.
+///
+/// Returns an error if the string doesn't match the expected format.
+fn validate_date(date: &str, field: &str) -> Result<()> {
+    let parts: Vec<&str> = date.split('-').collect();
+    if parts.len() != 3
+        || parts[0].len() != 4
+        || parts[1].len() != 2
+        || parts[2].len() != 2
+        || parts.iter().any(|p| !p.chars().all(|c| c.is_ascii_digit()))
+    {
+        bail!("Invalid {field} date '{date}': expected YYYY-MM-DD format");
+    }
+    Ok(())
+}
+
+/// Fetch historical daily weather for the given coordinates and date range.
+///
+/// Uses the Open-Meteo archive API to retrieve past weather observations.
+/// The response shape is identical to the forecast API's daily data.
+fn fetch_history(
+    client: &dyn HttpClient,
+    lat: f64,
+    lon: f64,
+    start_date: &str,
+    end_date: &str,
+    units: &Units,
+) -> Result<ForecastResponse> {
+    let unit_params = units.as_query_params();
+    let url = format!(
+        "https://archive-api.open-meteo.com/v1/archive\
+         ?latitude={lat}&longitude={lon}\
+         &start_date={start_date}&end_date={end_date}\
+         &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max\
+         {unit_params}"
+    );
+    let body = client.get(&url)?;
+    let history: ForecastResponse = serde_json::from_str(&body)?;
+    Ok(history)
+}
+
+/// Run the `wx history` command.
+pub fn run(client: &dyn HttpClient, args: &HistoryArgs) -> Result<()> {
+    validate_date(&args.start, "start")?;
+    validate_date(&args.end, "end")?;
+
+    if args.start > args.end {
+        bail!(
+            "Start date '{}' must not be after end date '{}'",
+            args.start,
+            args.end
+        );
+    }
+
+    let (display_name, lat, lon) = geocode(client, &args.location)?;
+    let history = fetch_history(client, lat, lon, &args.start, &args.end, &args.units)?;
+
+    match args.format {
+        OutputFormat::Text => {
+            let output = format::text::format_forecast(&display_name, &history);
+            print!("{output}");
+        }
+        OutputFormat::Json => {
+            let output = format::json::format_forecast_json(&display_name, &history);
+            println!("{output}");
+        }
+        OutputFormat::Csv => {
+            let output = format::csv::format_forecast_csv(&display_name, &history);
+            print!("{output}");
+        }
+        OutputFormat::Table => {
+            let output = format::table::format_forecast_table(&display_name, &history);
+            print!("{output}");
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::MockHttpClient;
+
+    fn mock_with_london() -> MockHttpClient {
+        let mut mock = MockHttpClient::new();
+
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let history_response = std::fs::read_to_string("tests/fixtures/history_london.json")
+            .expect("fixture history_london.json");
+        mock.on_url_containing("archive-api.open-meteo.com", &history_response);
+
+        mock
+    }
+
+    fn mock_with_london_imperial() -> MockHttpClient {
+        let mut mock = MockHttpClient::new();
+
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let history_response =
+            std::fs::read_to_string("tests/fixtures/history_london_imperial.json")
+                .expect("fixture history_london_imperial.json");
+        mock.on_url_containing("archive-api.open-meteo.com", &history_response);
+
+        mock
+    }
+
+    // ── run() smoke tests ─────────────────────────────────────────────────────
+
+    #[test]
+    fn test_history_london_text() {
+        let mock = mock_with_london();
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "history command failed: {result:?}");
+    }
+
+    #[test]
+    fn test_history_london_json_succeeds() {
+        let mock = mock_with_london();
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Json,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "JSON format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_history_london_csv_succeeds() {
+        let mock = mock_with_london();
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Csv,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "CSV format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_history_london_table_succeeds() {
+        let mock = mock_with_london();
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Table,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "table format should succeed: {result:?}");
+    }
+
+    // ── output content tests ──────────────────────────────────────────────────
+
+    #[test]
+    fn test_history_london_text_output_contains_location_and_dates() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::text::format_forecast(&display_name, &history);
+        assert!(output.contains("London"), "output should contain location");
+        assert!(output.contains("2026-01-01"), "output should contain start date");
+        assert!(output.contains("2026-01-03"), "output should contain end date");
+        assert!(output.contains("8.1"), "output should contain max temperature");
+        assert!(output.contains("°C"), "output should contain temperature unit");
+    }
+
+    #[test]
+    fn test_history_london_json_output_is_valid_json() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::json::format_forecast_json(&display_name, &history);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
+        assert!(
+            (parsed["days"][0]["temperature_max"].as_f64().unwrap() - 8.1).abs() < 0.001,
+            "unexpected temperature_max in JSON output"
+        );
+    }
+
+    #[test]
+    fn test_history_london_csv_output_is_valid_csv() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::csv::format_forecast_csv(&display_name, &history);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 day rows
+        assert_eq!(lines.len(), 4, "expected header + 3 day rows");
+        assert!(lines[0].contains("date"), "header should contain 'date'");
+        assert!(lines[1].contains("2026-01-01"), "first data row should contain start date");
+        assert!(lines[1].contains("8.1"), "first data row should contain max temp");
+    }
+
+    // ── URL and API parameter tests ───────────────────────────────────────────
+
+    #[test]
+    fn test_history_url_uses_archive_api() {
+        // The mock only responds to archive-api.open-meteo.com, so if the wrong
+        // URL is built the call fails — proving the command targets the archive API.
+        let mock = mock_with_london();
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(
+            result.is_ok(),
+            "history must use archive-api.open-meteo.com: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_history_imperial_url_contains_unit_params() {
+        let mut mock = MockHttpClient::new();
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let history_response =
+            std::fs::read_to_string("tests/fixtures/history_london_imperial.json")
+                .expect("fixture history_london_imperial.json");
+        // Only match when the imperial parameters are present in the URL.
+        mock.on_url_containing("temperature_unit=fahrenheit", &history_response);
+
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(
+            result.is_ok(),
+            "imperial URL params must be present in history request: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_history_imperial_output_contains_imperial_units() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let history_body =
+            std::fs::read_to_string("tests/fixtures/history_london_imperial.json").unwrap();
+        let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
+
+        let output = crate::format::text::format_forecast(&display_name, &history);
+        assert!(output.contains("London"), "output should contain location");
+        assert!(output.contains("°F"), "output should contain °F temperature unit");
+        assert!(output.contains("mp/h"), "output should contain mp/h wind unit");
+        assert!(output.contains("inch"), "output should contain inch precipitation unit");
+        assert!(output.contains("46.6"), "output should contain first day max temperature in °F");
+    }
+
+    // ── fetch_history unit tests ──────────────────────────────────────────────
+
+    #[test]
+    fn test_fetch_history_london() {
+        let mock = mock_with_london();
+        let result = fetch_history(&mock, 51.5085, -0.1257, "2026-01-01", "2026-01-03", &Units::Metric);
+        assert!(result.is_ok(), "fetch_history failed: {result:?}");
+        let history = result.unwrap();
+        assert_eq!(history.daily.time.len(), 3, "expected 3 history days");
+        assert_eq!(history.daily.time[0], "2026-01-01");
+        assert!(
+            (history.daily.temperature_2m_max[0] - 8.1).abs() < 0.01,
+            "unexpected max temperature: {}",
+            history.daily.temperature_2m_max[0]
+        );
+        assert_eq!(history.daily_units.temperature_2m_max, "°C");
+    }
+
+    #[test]
+    fn test_fetch_history_london_imperial() {
+        let mock = mock_with_london_imperial();
+        let result =
+            fetch_history(&mock, 51.5085, -0.1257, "2026-01-01", "2026-01-03", &Units::Imperial);
+        assert!(result.is_ok(), "fetch_history with imperial units failed: {result:?}");
+        let history = result.unwrap();
+        assert_eq!(history.daily.time.len(), 3, "expected 3 history days");
+        assert!(
+            (history.daily.temperature_2m_max[0] - 46.6).abs() < 0.01,
+            "unexpected °F max temperature: {}",
+            history.daily.temperature_2m_max[0]
+        );
+        assert_eq!(history.daily_units.temperature_2m_max, "°F");
+        assert_eq!(history.daily_units.wind_speed_10m_max, "mp/h");
+        assert_eq!(history.daily_units.precipitation_sum, "inch");
+    }
+
+    // ── date validation tests ─────────────────────────────────────────────────
+
+    #[test]
+    fn test_valid_date_passes_validation() {
+        assert!(validate_date("2026-01-01", "start").is_ok());
+        assert!(validate_date("2026-12-31", "end").is_ok());
+    }
+
+    #[test]
+    fn test_invalid_date_format_returns_error() {
+        assert!(validate_date("01-01-2026", "start").is_err());
+        assert!(validate_date("2026/01/01", "start").is_err());
+        assert!(validate_date("20260101", "start").is_err());
+        assert!(validate_date("not-a-date", "start").is_err());
+    }
+
+    #[test]
+    fn test_invalid_date_error_message_mentions_field() {
+        let err = validate_date("baddate", "start").unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("start"),
+            "error should mention the field name 'start', got: {msg}"
+        );
+    }
+
+    #[test]
+    fn test_start_after_end_returns_error() {
+        let mut mock = MockHttpClient::new();
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let args = HistoryArgs {
+            location: "london".to_string(),
+            start: "2026-01-10".to_string(),
+            end: "2026-01-01".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_err(), "start after end should return an error");
+        let msg = result.unwrap_err().to_string();
+        assert!(
+            msg.contains("Start date"),
+            "error should mention 'Start date', got: {msg}"
+        );
+    }
+
+    #[test]
+    fn test_location_not_found_error() {
+        let mut mock = MockHttpClient::new();
+        mock.on_url_containing("geocoding-api.open-meteo.com", r#"{"results":[]}"#);
+
+        let args = HistoryArgs {
+            location: "atlantis".to_string(),
+            start: "2026-01-01".to_string(),
+            end: "2026-01-03".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Metric,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_err(), "expected error for unknown location");
+        let msg = result.unwrap_err().to_string();
+        assert!(
+            msg.contains("Location not found"),
+            "error message should mention 'Location not found', got: {msg}"
+        );
+    }
+}

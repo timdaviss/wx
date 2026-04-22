@@ -12,8 +12,11 @@ pub enum Command {
     /// Get current weather conditions
     Now(NowArgs),
 
-    /// Get a multi-day forecast (not yet implemented)
+    /// Get a multi-day forecast
     Forecast(ForecastArgs),
+
+    /// Get historical weather for a date range
+    History(HistoryArgs),
 }
 
 #[derive(Parser, Debug)]
@@ -38,6 +41,28 @@ pub struct ForecastArgs {
     /// Number of days to forecast
     #[arg(long, default_value = "3")]
     pub days: u8,
+
+    /// Output format
+    #[arg(long, default_value = "text")]
+    pub format: OutputFormat,
+
+    /// Unit system for temperatures and wind speed
+    #[arg(long, default_value = "metric")]
+    pub units: Units,
+}
+
+#[derive(Parser, Debug)]
+pub struct HistoryArgs {
+    /// Location name (city, address, etc.)
+    pub location: String,
+
+    /// Start date in YYYY-MM-DD format
+    #[arg(long)]
+    pub start: String,
+
+    /// End date in YYYY-MM-DD format
+    #[arg(long)]
+    pub end: String,
 
     /// Output format
     #[arg(long, default_value = "text")]

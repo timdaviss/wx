@@ -55,6 +55,16 @@ fn test_unknown_subcommand() {
 }
 
 #[test]
+fn test_history_subcommand_help() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["history", "--help"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("historical weather"));
+}
+
+#[test]
 fn test_now_invalid_format() {
     Command::cargo_bin("wx")
         .unwrap()
