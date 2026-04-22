@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse};
 
 /// Format current weather as a JSON string.
@@ -31,30 +33,20 @@ pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> 
     let units = &weather.current_units;
     let description = weather_description(current.weather_code);
 
-    format!(
-        "{{\n  \
-         \"location\": \"{location}\",\n  \
-         \"time\": \"{time}\",\n  \
-         \"weather_code\": {code},\n  \
-         \"description\": \"{description}\",\n  \
-         \"temperature\": {temp},\n  \
-         \"temperature_unit\": \"{t_unit}\",\n  \
-         \"humidity\": {hum},\n  \
-         \"humidity_unit\": \"{h_unit}\",\n  \
-         \"wind_speed\": {wind},\n  \
-         \"wind_speed_unit\": \"{w_unit}\"\n\
-         }}",
-        location = escape_json(location),
-        time = current.time,
-        code = current.weather_code,
-        description = description,
-        temp = current.temperature_2m,
-        t_unit = units.temperature_2m,
-        hum = current.relative_humidity_2m,
-        h_unit = units.relative_humidity_2m,
-        wind = current.wind_speed_10m,
-        w_unit = units.wind_speed_10m,
-    )
+    let value = json!({
+        "location": location,
+        "time": current.time,
+        "weather_code": current.weather_code,
+        "description": description,
+        "temperature": current.temperature_2m,
+        "temperature_unit": units.temperature_2m,
+        "humidity": current.relative_humidity_2m,
+        "humidity_unit": units.relative_humidity_2m,
+        "wind_speed": current.wind_speed_10m,
+        "wind_speed_unit": units.wind_speed_10m,
+    });
+
+    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
 }
 
 /// Format a multi-day forecast as a JSON string.
@@ -65,63 +57,31 @@ pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> 
 pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    let days_count = daily.time.len();
 
-    let mut out = format!(
-        "{{\n  \"location\": \"{loc}\",\n  \"days\": [\n",
-        loc = escape_json(location)
-    );
+    let days: Vec<serde_json::Value> = (0..daily.time.len())
+        .map(|i| {
+            let description = weather_description(daily.weather_code[i]);
+            json!({
+                "date": daily.time[i],
+                "weather_code": daily.weather_code[i],
+                "description": description,
+                "temperature_max": daily.temperature_2m_max[i],
+                "temperature_min": daily.temperature_2m_min[i],
+                "temperature_unit": units.temperature_2m_max,
+                "precipitation": daily.precipitation_sum[i],
+                "precipitation_unit": units.precipitation_sum,
+                "wind_speed_max": daily.wind_speed_10m_max[i],
+                "wind_speed_unit": units.wind_speed_10m_max,
+            })
+        })
+        .collect();
 
-    for i in 0..days_count {
-        let description = weather_description(daily.weather_code[i]);
-        let comma = if i + 1 < days_count { "," } else { "" };
-        out.push_str(&format!(
-            "    {{\n      \
-             \"date\": \"{date}\",\n      \
-             \"weather_code\": {code},\n      \
-             \"description\": \"{description}\",\n      \
-             \"temperature_max\": {t_max},\n      \
-             \"temperature_min\": {t_min},\n      \
-             \"temperature_unit\": \"{t_unit}\",\n      \
-             \"precipitation\": {precip},\n      \
-             \"precipitation_unit\": \"{p_unit}\",\n      \
-             \"wind_speed_max\": {wind},\n      \
-             \"wind_speed_unit\": \"{w_unit}\"\n    \
-             }}{comma}\n",
-            date = daily.time[i],
-            code = daily.weather_code[i],
-            description = description,
-            t_max = daily.temperature_2m_max[i],
-            t_min = daily.temperature_2m_min[i],
-            t_unit = units.temperature_2m_max,
-            precip = daily.precipitation_sum[i],
-            p_unit = units.precipitation_sum,
-            wind = daily.wind_speed_10m_max[i],
-            w_unit = units.wind_speed_10m_max,
-            comma = comma,
-        ));
-    }
+    let value = json!({
+        "location": location,
+        "days": days,
+    });
 
-    out.push_str("  ]\n}");
-    out
-}
-
-/// Escape a string for safe embedding in a JSON value.
-///
-/// Handles backslashes, double quotes, and common control characters.
-fn escape_json(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c => out.push(c),
-        }
-    }
-    out
+    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
 }
 
 #[cfg(test)]
@@ -239,6 +199,15 @@ mod tests {
         assert_eq!(parsed["time"].as_str().unwrap(), "2026-04-18T18:00");
     }
 
+    #[test]
+    fn test_current_json_location_with_special_chars() {
+        // serde_json handles escaping automatically — verify round-trip correctness.
+        let location = r#"Say "Hello" & Goodbye"#;
+        let output = format_current_json(location, &sample_current());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(parsed["location"].as_str().unwrap(), location);
+    }
+
     // ── format_forecast_json ──────────────────────────────────────────────────
 
     #[test]
@@ -304,29 +273,7 @@ mod tests {
         );
     }
 
-    // ── escape_json ───────────────────────────────────────────────────────────
-
-    #[test]
-    fn test_escape_json_plain() {
-        assert_eq!(escape_json("London"), "London");
-    }
-
-    #[test]
-    fn test_escape_json_double_quote() {
-        assert_eq!(escape_json(r#"say "hello""#), r#"say \"hello\""#);
-    }
-
-    #[test]
-    fn test_escape_json_backslash() {
-        assert_eq!(escape_json(r"C:\path"), r"C:\\path");
-    }
-
-    #[test]
-    fn test_escape_json_newline() {
-        assert_eq!(escape_json("line1\nline2"), "line1\\nline2");
-    }
-
-    // ── integration with MockHttpClient ───────────────────────────────────────
+    // ── integration with fixtures ─────────────────────────────────────────────
 
     #[test]
     fn test_format_current_json_from_fixture() {
