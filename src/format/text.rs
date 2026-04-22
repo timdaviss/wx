@@ -73,19 +73,32 @@ pub fn format_forecast(location: &str, forecast: &ForecastResponse) -> String {
 /// Format hourly marine conditions as human-readable text.
 ///
 /// Outputs a header row, a units row, and one row per hour with the
-/// timestamp, wave height, wave period, and wave direction.
+/// timestamp, wave height, wave period, and wave direction.  The time
+/// column is sized to the longest timestamp in the data so that longer
+/// timestamps (e.g. with timezone offsets) never overflow the column.
 pub fn format_marine(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
 
+    // Compute the time column width from the actual data so that longer
+    // timestamps never overflow (mirrors the desc_width approach in
+    // format_forecast).
+    let time_width = hourly
+        .time
+        .iter()
+        .map(|t| t.len())
+        .max()
+        .unwrap_or(0)
+        .max("Time".len());
+
     let mut out = format!("Marine Conditions — {location}\n");
     out.push_str(&format!(
-        "{:<20} {:>8} {:>8} {:>10}\n",
+        "{:<time_width$} {:>8} {:>8} {:>10}\n",
         "Time", "Wave Ht", "Period", "Direction"
     ));
     out.push_str(&format!(
-        "{:<20} {:>8} {:>8} {:>10}\n",
-        "----",
+        "{:<time_width$} {:>8} {:>8} {:>10}\n",
+        "",
         units.wave_height,
         units.wave_period,
         units.wave_direction,
@@ -98,7 +111,7 @@ pub fn format_marine(location: &str, marine: &MarineResponse) -> String {
 
     for (((time, &height), &period), &direction) in iter {
         out.push_str(&format!(
-            "{:<20} {:>8.1} {:>8.1} {:>10.0}\n",
+            "{:<time_width$} {:>8.1} {:>8.1} {:>10.0}\n",
             time, height, period, direction,
         ));
     }
@@ -373,6 +386,59 @@ mod tests {
         let output = format_marine("London", &marine);
         assert!(output.contains("1.2"), "should contain wave height from fixture");
         assert!(output.contains("6.5"), "should contain wave period from fixture");
+    }
+
+    #[test]
+    fn test_format_marine_time_column_adapts_to_long_timestamps() {
+        // When timestamps are longer than the typical 16-char ISO format,
+        // the time column must widen so the subsequent columns are not pushed
+        // out of alignment.  Verify by checking that the "Wave Ht" header and
+        // the wave-height value start at the same character position in their
+        // respective rows.
+        use crate::types::{MarineHourly, MarineHourlyUnits, MarineResponse};
+        let long_ts = "2026-04-18T00:00:00+00:00"; // 25 chars — longer than default 16
+        let marine = MarineResponse {
+            hourly: MarineHourly {
+                time: vec![long_ts.to_string(), "2026-04-18T01:00:00+00:00".to_string()],
+                wave_height: vec![1.2, 1.1],
+                wave_period: vec![6.5, 6.3],
+                wave_direction: vec![240.0, 238.0],
+            },
+            hourly_units: MarineHourlyUnits {
+                wave_height: "m".to_string(),
+                wave_period: "s".to_string(),
+                wave_direction: "\u{b0}".to_string(),
+            },
+        };
+        let output = format_marine("London", &marine);
+        let lines: Vec<&str> = output.lines().collect();
+        // line 0 = title, line 1 = header, line 2 = units, lines 3+ = data
+        let header_line = lines[1];
+        let data_line = lines[3];
+        // "Wave Ht" in the header and the wave-height value in the data row
+        // must start at the same column position.
+        let wh_header_pos = header_line
+            .find("Wave Ht")
+            .expect("header should contain 'Wave Ht'");
+        let wh_data_pos = data_line
+            .find("1.2")
+            .expect("data row should contain wave height 1.2");
+        // The value is right-aligned within an 8-char field; "Wave Ht" (7 chars)
+        // starts at the field boundary and "1.2" (3 chars) is at field end - 3.
+        // Both positions must be ≥ the length of the long timestamp, confirming
+        // the time column was widened.
+        assert!(
+            wh_header_pos >= long_ts.len(),
+            "'Wave Ht' header must start at or after the long timestamp length \
+             ({} chars), but was at column {wh_header_pos}",
+            long_ts.len()
+        );
+        assert!(
+            wh_data_pos >= long_ts.len(),
+            "wave height value must start at or after the long timestamp length \
+             ({} chars), but was at column {wh_data_pos}",
+            long_ts.len()
+        );
     }
 
     // ── format_air tests ──────────────────────────────────────────────────────
