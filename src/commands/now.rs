@@ -323,6 +323,28 @@ mod tests {
     }
 
     #[test]
+    fn test_now_imperial_output_contains_imperial_units() {
+        // Verify that text output produced from an imperial fixture contains
+        // the expected imperial unit strings (°F, mp/h) and the correct temperature.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body =
+            std::fs::read_to_string("tests/fixtures/now_london_imperial.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::text::format_current(&display_name, &weather);
+        assert!(output.contains("London"), "output should contain location");
+        assert!(output.contains("\u{b0}F"), "output should contain \u{b0}F temperature unit");
+        assert!(output.contains("mp/h"), "output should contain mp/h wind unit");
+        assert!(output.contains("60.4"), "output should contain temperature value 60.4 \u{b0}F");
+        assert!(output.contains("8.5"), "output should contain wind speed 8.5 mp/h");
+        assert!(output.contains("38"), "output should contain humidity 38%");
+    }
+
+    #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
         // Return an empty results array to simulate a location that isn't found.
