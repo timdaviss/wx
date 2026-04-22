@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 use crate::cli::{ForecastArgs, OutputFormat};
 use crate::client::HttpClient;
@@ -33,7 +33,8 @@ pub fn run(client: &dyn HttpClient, args: &ForecastArgs) -> Result<()> {
             print!("{output}");
         }
         OutputFormat::Json => {
-            bail!("JSON output is not yet implemented for forecast");
+            let output = format::json::format_forecast_json(&display_name, &forecast);
+            println!("{output}");
         }
     }
 
@@ -109,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn test_forecast_json_not_implemented() {
+    fn test_forecast_london_json_succeeds() {
         let mock = mock_with_london();
         let args = ForecastArgs {
             location: "london".to_string(),
@@ -117,7 +118,28 @@ mod tests {
             format: OutputFormat::Json,
         };
         let result = run(&mock, &args);
-        assert!(result.is_err(), "JSON format should return an error");
+        assert!(result.is_ok(), "JSON format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_forecast_london_json_output_is_valid_json() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let forecast_body = std::fs::read_to_string("tests/fixtures/forecast_london.json").unwrap();
+        let forecast: crate::types::ForecastResponse =
+            serde_json::from_str(&forecast_body).unwrap();
+
+        let output = crate::format::json::format_forecast_json(&display_name, &forecast);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
+        assert!(
+            (parsed["days"][0]["temperature_max"].as_f64().unwrap() - 17.4).abs() < 0.001,
+            "unexpected temperature_max in JSON output"
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 use crate::cli::{NowArgs, OutputFormat};
 use crate::client::HttpClient;
@@ -28,7 +28,8 @@ pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
             print!("{output}");
         }
         OutputFormat::Json => {
-            bail!("JSON output is not yet implemented");
+            let output = format::json::format_current_json(&display_name, &weather);
+            println!("{output}");
         }
     }
 
@@ -80,14 +81,34 @@ mod tests {
     }
 
     #[test]
-    fn test_json_format_not_yet_implemented() {
+    fn test_now_london_json_succeeds() {
         let mock = mock_with_london();
         let args = NowArgs {
             location: "london".to_string(),
             format: OutputFormat::Json,
         };
         let result = run(&mock, &args);
-        assert!(result.is_err());
+        assert!(result.is_ok(), "JSON format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_now_london_json_output_is_valid_json() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body = std::fs::read_to_string("tests/fixtures/now_london.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::json::format_current_json(&display_name, &weather);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert!(
+            (parsed["temperature"].as_f64().unwrap() - 15.8).abs() < 0.001,
+            "unexpected temperature in JSON output"
+        );
     }
 
     #[test]
