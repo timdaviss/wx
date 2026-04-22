@@ -319,4 +319,26 @@ mod tests {
             "imperial params should mention fahrenheit"
         );
     }
+
+    #[test]
+    fn test_forecast_imperial_output_contains_imperial_units() {
+        // Verify that text output produced from an imperial fixture contains
+        // the expected imperial unit strings (°F, mp/h, inch).
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let forecast_body =
+            std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json").unwrap();
+        let forecast: crate::types::ForecastResponse =
+            serde_json::from_str(&forecast_body).unwrap();
+
+        let output = crate::format::text::format_forecast(&display_name, &forecast);
+        assert!(output.contains("London"), "output should contain location");
+        assert!(output.contains("\u{b0}F"), "output should contain °F temperature unit");
+        assert!(output.contains("mp/h"), "output should contain mp/h wind unit");
+        assert!(output.contains("inch"), "output should contain inch precipitation unit");
+        assert!(output.contains("63.3"), "output should contain first day max temperature in °F");
+        assert!(output.contains("2026-04-18"), "output should contain first date");
+    }
 }
