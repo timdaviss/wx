@@ -404,6 +404,18 @@ mod tests {
     }
 
     #[test]
+    fn test_history_metric_url_omits_unit_params() {
+        // Directly verify the Units helper returns the correct query-string
+        // fragments for the history command: metric produces no extra params,
+        // imperial produces the fahrenheit/mph/inch params.
+        assert_eq!(Units::Metric.as_query_params(), "");
+        assert!(
+            Units::Imperial.as_query_params().contains("fahrenheit"),
+            "imperial params should mention fahrenheit"
+        );
+    }
+
+    #[test]
     fn test_history_imperial_url_contains_unit_params() {
         let mut mock = MockHttpClient::new();
         let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
