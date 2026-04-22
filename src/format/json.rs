@@ -490,6 +490,76 @@ mod tests {
         assert!((parsed["hours"][0]["wave_height"].as_f64().unwrap() - 1.2).abs() < 0.001);
     }
 
+    #[test]
+    fn test_format_marine_json_imperial_from_fixture() {
+        // Verify that format_marine_json produces the correct imperial unit string
+        // (ft) and values when built from the imperial marine fixture — closing
+        // the gap where format_marine_json was only tested against the metric
+        // fixture and had no corresponding fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/marine_london_imperial.json")
+            .expect("fixture marine_london_imperial.json");
+        let marine: MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine_json("London, England, United Kingdom", &marine).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        // Three hourly rows from the imperial fixture
+        assert_eq!(
+            parsed["hours"].as_array().unwrap().len(),
+            3,
+            "should have 3 hours from the imperial fixture"
+        );
+
+        // Wave height unit must be ft, not m
+        assert_eq!(
+            parsed["hours"][0]["wave_height_unit"].as_str().unwrap(),
+            "ft",
+            "wave_height_unit should be ft in imperial mode"
+        );
+
+        // First hour wave height: 3.9 ft
+        assert!(
+            (parsed["hours"][0]["wave_height"].as_f64().unwrap() - 3.9).abs() < 0.001,
+            "unexpected first wave height in imperial JSON output: {}",
+            parsed["hours"][0]["wave_height"]
+        );
+
+        // Second hour wave height: 3.6 ft
+        assert!(
+            (parsed["hours"][1]["wave_height"].as_f64().unwrap() - 3.6).abs() < 0.001,
+            "unexpected second wave height in imperial JSON output: {}",
+            parsed["hours"][1]["wave_height"]
+        );
+
+        // Third hour wave height: 3.3 ft
+        assert!(
+            (parsed["hours"][2]["wave_height"].as_f64().unwrap() - 3.3).abs() < 0.001,
+            "unexpected third wave height in imperial JSON output: {}",
+            parsed["hours"][2]["wave_height"]
+        );
+
+        // Wave period unit is unchanged (s) between unit systems
+        assert_eq!(
+            parsed["hours"][0]["wave_period_unit"].as_str().unwrap(),
+            "s",
+            "wave_period_unit should be s"
+        );
+
+        // First timestamp from the fixture
+        assert_eq!(
+            parsed["hours"][0]["time"].as_str().unwrap(),
+            "2026-04-18T00:00",
+            "first timestamp should match the imperial fixture"
+        );
+
+        // location field must be present
+        assert_eq!(
+            parsed["location"].as_str().unwrap(),
+            "London, England, United Kingdom",
+            "location field should match"
+        );
+    }
+
     // ── format_air_json ────────────────────────────────────────────────────
 
     fn sample_air() -> crate::types::AirQualityResponse {
