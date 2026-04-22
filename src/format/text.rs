@@ -372,6 +372,33 @@ mod tests {
     }
 
     #[test]
+    fn test_format_forecast_imperial_from_fixture() {
+        // Verify format_forecast produces the expected imperial unit strings
+        // (°F, mp/h, inch) and values when built from the imperial forecast
+        // fixture — the symmetric counterpart to test_format_forecast_from_fixture,
+        // closing the gap where the imperial forecast text path was only covered
+        // in commands/forecast.rs and not directly in the format layer.
+        let body = std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json")
+            .expect("fixture forecast_london_imperial.json");
+        let forecast: crate::types::ForecastResponse = serde_json::from_str(&body).unwrap();
+        let output = format_forecast("London, England, United Kingdom", &forecast);
+        assert!(output.contains("London"), "should contain location from imperial fixture");
+        assert!(output.contains("2026-04-18"), "should contain first date from imperial fixture");
+        assert!(output.contains("2026-04-19"), "should contain second date from imperial fixture");
+        assert!(output.contains("2026-04-20"), "should contain third date from imperial fixture");
+        assert!(output.contains("63.3"), "should contain day 1 max temp 63.3 °F from imperial fixture");
+        assert!(output.contains("48.6"), "should contain day 1 min temp 48.6 °F from imperial fixture");
+        assert!(output.contains("\u{b0}F"), "should contain °F temperature unit from imperial fixture");
+        assert!(output.contains("0.17"), "should contain day 2 precipitation 0.17 inch from imperial fixture");
+        assert!(output.contains("inch"), "should contain inch precipitation unit from imperial fixture");
+        assert!(output.contains("15.1"), "should contain day 2 max wind 15.1 mp/h from imperial fixture");
+        assert!(output.contains("mp/h"), "should contain mp/h wind unit from imperial fixture");
+        assert!(output.contains("Partly cloudy"), "should contain description for code 2");
+        assert!(output.contains("Slight rain"), "should contain description for code 61");
+        assert!(output.contains("Overcast"), "should contain description for code 3");
+    }
+
+    #[test]
     fn test_format_forecast_from_fixture() {
         // Verify format_forecast produces the expected values when built from
         // the real forecast fixture — the symmetric counterpart to
