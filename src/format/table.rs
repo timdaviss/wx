@@ -461,6 +461,56 @@ mod tests {
     }
 
     #[test]
+    fn test_format_current_table_imperial_from_fixture() {
+        // Verify that format_current_table produces the correct imperial unit
+        // strings (°F, mp/h) and values when built from the imperial fixture —
+        // closing the gap where format_current_table in the table formatter was
+        // only tested against the metric fixture and had no corresponding
+        // fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/now_london_imperial.json")
+            .expect("fixture now_london_imperial.json");
+        let weather: CurrentWeatherResponse = serde_json::from_str(&body).unwrap();
+        let output = format_current_table("London, England, United Kingdom", &weather);
+        assert!(
+            output.contains("London"),
+            "table output should contain location from imperial fixture"
+        );
+        assert!(
+            output.contains("60.4"),
+            "table output should contain temperature 60.4 from imperial fixture"
+        );
+        assert!(
+            output.contains("\u{b0}F"),
+            "table output should contain °F temperature unit from imperial fixture"
+        );
+        assert!(
+            output.contains("8.5"),
+            "table output should contain wind speed 8.5 from imperial fixture"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "table output should contain mp/h wind unit from imperial fixture"
+        );
+        assert!(
+            output.contains("38"),
+            "table output should contain humidity 38 from imperial fixture"
+        );
+        assert!(
+            output.contains("%"),
+            "table output should contain % humidity unit from imperial fixture"
+        );
+        assert!(
+            output.contains("Partly cloudy"),
+            "table output should contain Partly cloudy description for weather code 2"
+        );
+        assert!(
+            output.contains("2026-04-18T18:00"),
+            "table output should contain observation time from imperial fixture"
+        );
+        assert!(output.contains('\u{2500}'), "table output should contain a separator line");
+    }
+
+    #[test]
     fn test_format_forecast_table_from_fixture() {
         let body = std::fs::read_to_string("tests/fixtures/forecast_london.json")
             .expect("fixture forecast_london.json");
