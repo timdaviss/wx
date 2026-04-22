@@ -137,3 +137,66 @@ fn test_now_missing_location() {
         .assert()
         .failure();
 }
+
+#[test]
+fn test_air_missing_location() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .arg("air")
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_marine_missing_location() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .arg("marine")
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_air_invalid_format() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["air", "london", "--format", "xml"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_marine_invalid_format() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["marine", "london", "--format", "yaml"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_marine_invalid_units() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["marine", "london", "--units", "kelvin"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_history_invalid_format() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["history", "london", "--start", "2026-01-01", "--end", "2026-01-03", "--format", "xml"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_history_invalid_units() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["history", "london", "--start", "2026-01-01", "--end", "2026-01-03", "--units", "kelvin"])
+        .assert()
+        .failure();
+}
