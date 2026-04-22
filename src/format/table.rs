@@ -1,5 +1,26 @@
 use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
+/// Render a title line, a `─` separator, and left-aligned label/value rows.
+///
+/// `label_width` is computed automatically as `max(label.len())`.  The
+/// separator spans `label_width + 2 + max(value.len())` characters so that
+/// it always reaches the end of the widest row.
+fn render_key_value_table(title: &str, rows: &[(&str, &str)]) -> String {
+    let label_width = rows.iter().map(|(lbl, _)| lbl.len()).max().unwrap_or(0);
+    let separator_width =
+        label_width + 2 + rows.iter().map(|(_, val)| val.len()).max().unwrap_or(0);
+
+    let mut out = format!("{title}\n");
+    out.push_str(&"\u{2500}".repeat(separator_width));
+    out.push('\n');
+
+    for (label, value) in rows {
+        out.push_str(&format!("{label:<label_width$}  {value}\n"));
+    }
+
+    out
+}
+
 /// Format current weather as an aligned two-column table.
 ///
 /// Each row contains a label on the left and the value on the right,
@@ -20,35 +41,20 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
     let units = &weather.current_units;
     let description = weather_description(current.weather_code);
 
-    let rows: &[(&str, String)] = &[
-        ("Condition", description.to_string()),
-        (
-            "Temperature",
-            format!("{} {}", current.temperature_2m, units.temperature_2m),
-        ),
-        (
-            "Humidity",
-            format!("{} {}", current.relative_humidity_2m, units.relative_humidity_2m),
-        ),
-        (
-            "Wind",
-            format!("{} {}", current.wind_speed_10m, units.wind_speed_10m),
-        ),
-        ("Time", current.time.clone()),
-    ];
+    let temperature = format!("{} {}", current.temperature_2m, units.temperature_2m);
+    let humidity = format!("{} {}", current.relative_humidity_2m, units.relative_humidity_2m);
+    let wind = format!("{} {}", current.wind_speed_10m, units.wind_speed_10m);
 
-    let label_width = rows.iter().map(|(lbl, _)| lbl.len()).max().unwrap_or(0);
-    let separator_width = label_width + 2 + rows.iter().map(|(_, val)| val.len()).max().unwrap_or(0);
-
-    let mut out = format!("{location}\n");
-    out.push_str(&"─".repeat(separator_width));
-    out.push('\n');
-
-    for (label, value) in rows {
-        out.push_str(&format!("{label:<label_width$}  {value}\n"));
-    }
-
-    out
+    render_key_value_table(
+        location,
+        &[
+            ("Condition", description),
+            ("Temperature", &temperature),
+            ("Humidity", &humidity),
+            ("Wind", &wind),
+            ("Time", &current.time),
+        ],
+    )
 }
 
 /// Format a multi-day forecast as a padded columnar table.
@@ -216,27 +222,21 @@ pub fn format_air_table(location: &str, air: &AirQualityResponse) -> String {
     let units = &air.current_units;
     let category = us_aqi_category(current.us_aqi);
 
-    let rows: &[(&str, String)] = &[
-        ("PM2.5", format!("{:.1} {}", current.pm2_5, units.pm2_5)),
-        ("PM10", format!("{:.1} {}", current.pm10, units.pm10)),
-        ("US AQI", format!("{} ({})", current.us_aqi, category)),
-        ("European AQI", format!("{}", current.european_aqi)),
-    ];
+    let pm2_5 = format!("{:.1} {}", current.pm2_5, units.pm2_5);
+    let pm10 = format!("{:.1} {}", current.pm10, units.pm10);
+    let us_aqi = format!("{} ({})", current.us_aqi, category);
+    let european_aqi = format!("{}", current.european_aqi);
+    let title = format!("Air Quality — {location} ({})", current.time);
 
-    let label_width = rows.iter().map(|(lbl, _)| lbl.len()).max().unwrap_or(0);
-    let separator_width =
-        label_width + 2 + rows.iter().map(|(_, val)| val.len()).max().unwrap_or(0);
-
-    let mut out = format!("Air Quality — {location} ({})", current.time);
-    out.push('\n');
-    out.push_str(&"\u{2500}".repeat(separator_width));
-    out.push('\n');
-
-    for (label, value) in rows {
-        out.push_str(&format!("{label:<label_width$}  {value}\n"));
-    }
-
-    out
+    render_key_value_table(
+        &title,
+        &[
+            ("PM2.5", &pm2_5),
+            ("PM10", &pm10),
+            ("US AQI", &us_aqi),
+            ("European AQI", &european_aqi),
+        ],
+    )
 }
 
 /// Return `max(header.len(), max(data))`, falling back to `header.len()`.
@@ -617,6 +617,50 @@ mod tests {
         assert!(output.contains("London"), "should contain location from fixture");
         assert!(output.contains("8.2"), "should contain PM2.5 from fixture");
         assert!(output.contains("35"), "should contain US AQI from fixture");
+    }
+
+    // ── render_key_value_table helper ─────────────────────────────────────────
+
+    #[test]
+    fn test_render_key_value_table_contains_title() {
+        let out = render_key_value_table("My Title", &[("Key", "Value")]);
+        assert!(out.starts_with("My Title\n"), "first line should be the title");
+    }
+
+    #[test]
+    fn test_render_key_value_table_has_separator() {
+        let out = render_key_value_table("Title", &[("Key", "Value")]);
+        assert!(out.contains('\u{2500}'), "output should contain a separator line");
+    }
+
+    #[test]
+    fn test_render_key_value_table_aligns_values() {
+        // "Short" (5 chars) is padded to 11 chars (width of "LongerLabel"),
+        // so the two-space gap starts at position 11 and the value at 13.
+        let out = render_key_value_table(
+            "Title",
+            &[("Short", "value_a"), ("LongerLabel", "value_b")],
+        );
+        let lines: Vec<&str> = out.lines().collect();
+        // line 0 = title, line 1 = separator, lines 2+ = data
+        // The longest label is "LongerLabel" (11 chars); verify the
+        // character at index 11 in each data line is the first space of
+        // the two-space gap (labels are left-padded to label_width).
+        let label_width = "LongerLabel".len();
+        for data_line in &lines[2..] {
+            let ch = data_line.chars().nth(label_width).unwrap_or('X');
+            assert_eq!(
+                ch, ' ',
+                "char at label_width should be a gap space in {data_line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_render_key_value_table_line_count() {
+        // title + separator + N data rows
+        let out = render_key_value_table("Title", &[("A", "1"), ("B", "2"), ("C", "3")]);
+        assert_eq!(out.lines().count(), 5, "expected title + separator + 3 rows");
     }
 
     // ── column_width helper ───────────────────────────────────────────────────
