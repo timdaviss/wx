@@ -343,6 +343,47 @@ mod tests {
     }
 
     #[test]
+    fn test_marine_metric_json_output_contains_m_unit() {
+        // Verify that format_marine_json produces the correct metric unit string
+        // (m) and wave height value when the underlying data comes from the
+        // metric fixture — the symmetric counterpart to
+        // test_marine_imperial_json_output_contains_ft_unit.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::json::format_marine_json(&display_name, &marine).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["hours"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            parsed["hours"][0]["wave_height_unit"].as_str().unwrap(),
+            "m",
+            "metric wave height unit in JSON should be m"
+        );
+        assert!(
+            (parsed["hours"][0]["wave_height"].as_f64().unwrap() - 1.2).abs() < 0.001,
+            "unexpected wave height in metric JSON output: {}",
+            parsed["hours"][0]["wave_height"]
+        );
+        assert_eq!(
+            parsed["hours"][0]["wave_period_unit"].as_str().unwrap(),
+            "s",
+            "wave period unit should be s in metric mode"
+        );
+        assert!(
+            (parsed["hours"][0]["wave_period"].as_f64().unwrap() - 6.5).abs() < 0.001,
+            "unexpected wave period in metric JSON output: {}",
+            parsed["hours"][0]["wave_period"]
+        );
+    }
+
+    #[test]
     fn test_marine_imperial_json_output_contains_ft_unit() {
         // Verify that format_marine_json produces the correct unit string (ft)
         // and wave height value when the underlying data comes from the imperial
