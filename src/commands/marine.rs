@@ -26,7 +26,7 @@ fn fetch_marine(client: &dyn HttpClient, lat: f64, lon: f64, units: &Units) -> R
 pub fn run(client: &dyn HttpClient, args: &MarineArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let marine = fetch_marine(client, lat, lon, &args.units)?;
-    format::render_marine(&display_name, &marine, &args.format);
+    format::render_marine(&display_name, &marine, &args.format)?;
     Ok(())
 }
 
@@ -335,7 +335,7 @@ mod tests {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
 
-        let output = crate::format::json::format_marine_json(&display_name, &marine);
+        let output = crate::format::json::format_marine_json(&display_name, &marine).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["location"].as_str().unwrap(), display_name);
@@ -356,7 +356,7 @@ mod tests {
             std::fs::read_to_string("tests/fixtures/marine_london_imperial.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
 
-        let output = crate::format::json::format_marine_json(&display_name, &marine);
+        let output = crate::format::json::format_marine_json(&display_name, &marine).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
 

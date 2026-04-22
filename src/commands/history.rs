@@ -63,7 +63,7 @@ pub fn run(client: &dyn HttpClient, args: &HistoryArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let history = fetch_history(client, lat, lon, &args.start, &args.end, &args.units)?;
 
-    format::render_forecast(&display_name, &history, &args.format);
+    format::render_forecast(&display_name, &history, &args.format)?;
     Ok(())
 }
 
@@ -217,7 +217,7 @@ mod tests {
             std::fs::read_to_string("tests/fixtures/history_london.json").unwrap();
         let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
 
-        let output = crate::format::json::format_forecast_json(&display_name, &history);
+        let output = crate::format::json::format_forecast_json(&display_name, &history).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["location"].as_str().unwrap(), display_name);
@@ -297,7 +297,7 @@ mod tests {
             std::fs::read_to_string("tests/fixtures/history_london_imperial.json").unwrap();
         let history: ForecastResponse = serde_json::from_str(&history_body).unwrap();
 
-        let output = crate::format::json::format_forecast_json(&display_name, &history);
+        let output = crate::format::json::format_forecast_json(&display_name, &history).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
 

@@ -28,7 +28,7 @@ pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let weather = fetch_current(client, lat, lon, &args.units)?;
 
-    format::render_current(&display_name, &weather, &args.format);
+    format::render_current(&display_name, &weather, &args.format)?;
     Ok(())
 }
 
@@ -100,7 +100,7 @@ mod tests {
         let weather: crate::types::CurrentWeatherResponse =
             serde_json::from_str(&weather_body).unwrap();
 
-        let output = crate::format::json::format_current_json(&display_name, &weather);
+        let output = crate::format::json::format_current_json(&display_name, &weather).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["location"].as_str().unwrap(), display_name);
@@ -341,7 +341,7 @@ mod tests {
         let weather: crate::types::CurrentWeatherResponse =
             serde_json::from_str(&weather_body).unwrap();
 
-        let output = crate::format::json::format_current_json(&display_name, &weather);
+        let output = crate::format::json::format_current_json(&display_name, &weather).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
 

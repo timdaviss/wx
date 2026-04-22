@@ -34,7 +34,7 @@ pub fn run(client: &dyn HttpClient, args: &ForecastArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let forecast = fetch_forecast(client, lat, lon, args.days, &args.units)?;
 
-    format::render_forecast(&display_name, &forecast, &args.format);
+    format::render_forecast(&display_name, &forecast, &args.format)?;
     Ok(())
 }
 
@@ -132,7 +132,7 @@ mod tests {
         let forecast: crate::types::ForecastResponse =
             serde_json::from_str(&forecast_body).unwrap();
 
-        let output = crate::format::json::format_forecast_json(&display_name, &forecast);
+        let output = crate::format::json::format_forecast_json(&display_name, &forecast).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["location"].as_str().unwrap(), display_name);
@@ -340,7 +340,7 @@ mod tests {
         let forecast: crate::types::ForecastResponse =
             serde_json::from_str(&forecast_body).unwrap();
 
-        let output = crate::format::json::format_forecast_json(&display_name, &forecast);
+        let output = crate::format::json::format_forecast_json(&display_name, &forecast).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
 

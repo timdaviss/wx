@@ -26,7 +26,7 @@ fn fetch_air_quality(
 pub fn run(client: &dyn HttpClient, args: &AirArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let air = fetch_air_quality(client, lat, lon)?;
-    format::render_air(&display_name, &air, &args.format);
+    format::render_air(&display_name, &air, &args.format)?;
     Ok(())
 }
 
@@ -199,7 +199,7 @@ mod tests {
         let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
         let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
 
-        let output = crate::format::json::format_air_json(&display_name, &air);
+        let output = crate::format::json::format_air_json(&display_name, &air).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["location"].as_str().unwrap(), display_name);

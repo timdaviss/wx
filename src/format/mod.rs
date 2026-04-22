@@ -3,47 +3,53 @@ pub mod json;
 pub mod table;
 pub mod text;
 
+use anyhow::Result;
+
 use crate::cli::OutputFormat;
 use crate::types::{AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Render current weather to stdout in the requested format.
-pub fn render_current(location: &str, weather: &CurrentWeatherResponse, format: &OutputFormat) {
+pub fn render_current(location: &str, weather: &CurrentWeatherResponse, format: &OutputFormat) -> Result<()> {
     match format {
         OutputFormat::Text => print!("{}", text::format_current(location, weather)),
-        OutputFormat::Json => print!("{}", json::format_current_json(location, weather)),
+        OutputFormat::Json => print!("{}", json::format_current_json(location, weather)?),
         OutputFormat::Csv => print!("{}", csv::format_current_csv(location, weather)),
         OutputFormat::Table => print!("{}", table::format_current_table(location, weather)),
     }
+    Ok(())
 }
 
 /// Render a multi-day forecast (or history) to stdout in the requested format.
-pub fn render_forecast(location: &str, forecast: &ForecastResponse, format: &OutputFormat) {
+pub fn render_forecast(location: &str, forecast: &ForecastResponse, format: &OutputFormat) -> Result<()> {
     match format {
         OutputFormat::Text => print!("{}", text::format_forecast(location, forecast)),
-        OutputFormat::Json => print!("{}", json::format_forecast_json(location, forecast)),
+        OutputFormat::Json => print!("{}", json::format_forecast_json(location, forecast)?),
         OutputFormat::Csv => print!("{}", csv::format_forecast_csv(location, forecast)),
         OutputFormat::Table => print!("{}", table::format_forecast_table(location, forecast)),
     }
+    Ok(())
 }
 
 /// Render hourly marine conditions to stdout in the requested format.
-pub fn render_marine(location: &str, marine: &MarineResponse, format: &OutputFormat) {
+pub fn render_marine(location: &str, marine: &MarineResponse, format: &OutputFormat) -> Result<()> {
     match format {
         OutputFormat::Text => print!("{}", text::format_marine(location, marine)),
-        OutputFormat::Json => print!("{}", json::format_marine_json(location, marine)),
+        OutputFormat::Json => print!("{}", json::format_marine_json(location, marine)?),
         OutputFormat::Csv => print!("{}", csv::format_marine_csv(location, marine)),
         OutputFormat::Table => print!("{}", table::format_marine_table(location, marine)),
     }
+    Ok(())
 }
 
 /// Render current air quality to stdout in the requested format.
-pub fn render_air(location: &str, air: &AirQualityResponse, format: &OutputFormat) {
+pub fn render_air(location: &str, air: &AirQualityResponse, format: &OutputFormat) -> Result<()> {
     match format {
         OutputFormat::Text => print!("{}", text::format_air(location, air)),
-        OutputFormat::Json => print!("{}", json::format_air_json(location, air)),
+        OutputFormat::Json => print!("{}", json::format_air_json(location, air)?),
         OutputFormat::Csv => print!("{}", csv::format_air_csv(location, air)),
         OutputFormat::Table => print!("{}", table::format_air_table(location, air)),
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -105,7 +111,7 @@ mod tests {
 
     #[test]
     fn test_render_current_json_produces_json() {
-        let out = json::format_current_json("London", &sample_current());
+        let out = json::format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(parsed["location"].as_str().unwrap(), "London");
     }
@@ -132,7 +138,7 @@ mod tests {
 
     #[test]
     fn test_render_forecast_json_produces_json() {
-        let out = json::format_forecast_json("London", &sample_forecast());
+        let out = json::format_forecast_json("London", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(parsed["days"].as_array().unwrap().len(), 2);
     }

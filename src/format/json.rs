@@ -24,11 +24,11 @@ use crate::types::{us_aqi_category, weather_description, AirQualityResponse, Cur
 ///         relative_humidity_2m: "%".to_string(),
 ///     },
 /// };
-/// let json = format_current_json("London, England, United Kingdom", &weather);
+/// let json = format_current_json("London, England, United Kingdom", &weather).unwrap();
 /// assert!(json.contains("\"location\""));
 /// assert!(json.contains("15.8"));
 /// ```
-pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> String {
+pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> serde_json::Result<String> {
     let current = &weather.current;
     let units = &weather.current_units;
     let description = weather_description(current.weather_code);
@@ -46,9 +46,9 @@ pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> 
         "wind_speed_unit": units.wind_speed_10m,
     });
 
-    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    let mut s = serde_json::to_string_pretty(&value)?;
     s.push('\n');
-    s
+    Ok(s)
 }
 
 /// Format a multi-day forecast as a JSON string.
@@ -56,7 +56,7 @@ pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> 
 /// Outputs a JSON object with a `location` field and a `days` array.
 /// Each element in `days` contains the date, weather code, description,
 /// high/low temperatures, precipitation, and maximum wind speed.
-pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> String {
+pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> serde_json::Result<String> {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
 
@@ -88,9 +88,9 @@ pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> Stri
         "days": days,
     });
 
-    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    let mut s = serde_json::to_string_pretty(&value)?;
     s.push('\n');
-    s
+    Ok(s)
 }
 
 /// Format hourly marine conditions as a JSON string.
@@ -98,7 +98,7 @@ pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> Stri
 /// Outputs a JSON object with a `location` field and an `hours` array.
 /// Each element in `hours` contains the timestamp, wave height, wave
 /// period, and wave direction together with their unit strings.
-pub fn format_marine_json(location: &str, marine: &MarineResponse) -> String {
+pub fn format_marine_json(location: &str, marine: &MarineResponse) -> serde_json::Result<String> {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
 
@@ -124,16 +124,16 @@ pub fn format_marine_json(location: &str, marine: &MarineResponse) -> String {
         "hours": hours,
     });
 
-    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    let mut s = serde_json::to_string_pretty(&value)?;
     s.push('\n');
-    s
+    Ok(s)
 }
 
 /// Format current air quality as a JSON string.
 ///
 /// Outputs a JSON object with a `location` field plus PM2.5, PM10,
 /// US AQI with its category string, and European AQI.
-pub fn format_air_json(location: &str, air: &AirQualityResponse) -> String {
+pub fn format_air_json(location: &str, air: &AirQualityResponse) -> serde_json::Result<String> {
     let current = &air.current;
     let units = &air.current_units;
     let category = us_aqi_category(current.us_aqi);
@@ -150,9 +150,9 @@ pub fn format_air_json(location: &str, air: &AirQualityResponse) -> String {
         "european_aqi": current.european_aqi,
     });
 
-    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    let mut s = serde_json::to_string_pretty(&value)?;
     s.push('\n');
-    s
+    Ok(s)
 }
 
 #[cfg(test)]
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn test_current_json_is_valid_json() {
-        let output = format_current_json("London, England, United Kingdom", &sample_current());
+        let output = format_current_json("London, England, United Kingdom", &sample_current()).unwrap();
         // Verify it can be parsed back by serde_json.
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("output is not valid JSON: {e}\n---\n{output}"));
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn test_current_json_contains_location() {
         let output =
-            format_current_json("London, England, United Kingdom", &sample_current());
+            format_current_json("London, England, United Kingdom", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(
             parsed["location"].as_str().unwrap(),
@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn test_current_json_contains_temperature() {
-        let output = format_current_json("London", &sample_current());
+        let output = format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert!((parsed["temperature"].as_f64().unwrap() - 15.8).abs() < 0.001);
         assert_eq!(parsed["temperature_unit"].as_str().unwrap(), "°C");
@@ -235,7 +235,7 @@ mod tests {
 
     #[test]
     fn test_current_json_contains_humidity() {
-        let output = format_current_json("London", &sample_current());
+        let output = format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert!((parsed["humidity"].as_f64().unwrap() - 38.0).abs() < 0.001);
         assert_eq!(parsed["humidity_unit"].as_str().unwrap(), "%");
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn test_current_json_contains_wind() {
-        let output = format_current_json("London", &sample_current());
+        let output = format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert!((parsed["wind_speed"].as_f64().unwrap() - 13.7).abs() < 0.001);
         assert_eq!(parsed["wind_speed_unit"].as_str().unwrap(), "km/h");
@@ -251,21 +251,21 @@ mod tests {
 
     #[test]
     fn test_current_json_contains_description() {
-        let output = format_current_json("London", &sample_current());
+        let output = format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["description"].as_str().unwrap(), "Partly cloudy");
     }
 
     #[test]
     fn test_current_json_contains_weather_code() {
-        let output = format_current_json("London", &sample_current());
+        let output = format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["weather_code"].as_i64().unwrap(), 2);
     }
 
     #[test]
     fn test_current_json_contains_time() {
-        let output = format_current_json("London", &sample_current());
+        let output = format_current_json("London", &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["time"].as_str().unwrap(), "2026-04-18T18:00");
     }
@@ -274,7 +274,7 @@ mod tests {
     fn test_current_json_location_with_special_chars() {
         // serde_json handles escaping automatically — verify round-trip correctness.
         let location = r#"Say "Hello" & Goodbye"#;
-        let output = format_current_json(location, &sample_current());
+        let output = format_current_json(location, &sample_current()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["location"].as_str().unwrap(), location);
     }
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn test_forecast_json_is_valid_json() {
-        let output = format_forecast_json("London, England, United Kingdom", &sample_forecast());
+        let output = format_forecast_json("London, England, United Kingdom", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("output is not valid JSON: {e}\n---\n{output}"));
         assert!(parsed.is_object());
@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn test_forecast_json_contains_location() {
         let output =
-            format_forecast_json("London, England, United Kingdom", &sample_forecast());
+            format_forecast_json("London, England, United Kingdom", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(
             parsed["location"].as_str().unwrap(),
@@ -302,14 +302,14 @@ mod tests {
 
     #[test]
     fn test_forecast_json_days_count() {
-        let output = format_forecast_json("London", &sample_forecast());
+        let output = format_forecast_json("London", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
     }
 
     #[test]
     fn test_forecast_json_day_fields() {
-        let output = format_forecast_json("London", &sample_forecast());
+        let output = format_forecast_json("London", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         let day0 = &parsed["days"][0];
         assert_eq!(day0["date"].as_str().unwrap(), "2026-04-18");
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn test_forecast_json_all_dates_present() {
-        let output = format_forecast_json("London", &sample_forecast());
+        let output = format_forecast_json("London", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         let days = parsed["days"].as_array().unwrap();
         assert_eq!(days[0]["date"].as_str().unwrap(), "2026-04-18");
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn test_forecast_json_day2_description() {
-        let output = format_forecast_json("London", &sample_forecast());
+        let output = format_forecast_json("London", &sample_forecast()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(
             parsed["days"][1]["description"].as_str().unwrap(),
@@ -351,7 +351,7 @@ mod tests {
         let body = std::fs::read_to_string("tests/fixtures/now_london.json")
             .expect("fixture now_london.json");
         let weather: CurrentWeatherResponse = serde_json::from_str(&body).unwrap();
-        let output = format_current_json("London, England, United Kingdom", &weather);
+        let output = format_current_json("London, England, United Kingdom", &weather).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(
@@ -366,7 +366,7 @@ mod tests {
         let body = std::fs::read_to_string("tests/fixtures/forecast_london.json")
             .expect("fixture forecast_london.json");
         let forecast: ForecastResponse = serde_json::from_str(&body).unwrap();
-        let output = format_forecast_json("London, England, United Kingdom", &forecast);
+        let output = format_forecast_json("London, England, United Kingdom", &forecast).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn test_marine_json_is_valid_json() {
-        let output = format_marine_json("London", &sample_marine());
+        let output = format_marine_json("London", &sample_marine()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("output is not valid JSON: {e}\n---\n{output}"));
         assert!(parsed.is_object());
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn test_marine_json_contains_location() {
-        let output = format_marine_json("London, England, United Kingdom", &sample_marine());
+        let output = format_marine_json("London, England, United Kingdom", &sample_marine()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(
             parsed["location"].as_str().unwrap(),
@@ -415,14 +415,14 @@ mod tests {
 
     #[test]
     fn test_marine_json_hours_count() {
-        let output = format_marine_json("London", &sample_marine());
+        let output = format_marine_json("London", &sample_marine()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["hours"].as_array().unwrap().len(), 2);
     }
 
     #[test]
     fn test_marine_json_hour_fields() {
-        let output = format_marine_json("London", &sample_marine());
+        let output = format_marine_json("London", &sample_marine()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         let h0 = &parsed["hours"][0];
         assert_eq!(h0["time"].as_str().unwrap(), "2026-04-18T00:00");
@@ -438,7 +438,7 @@ mod tests {
         let body = std::fs::read_to_string("tests/fixtures/marine_london.json")
             .expect("fixture marine_london.json");
         let marine: MarineResponse = serde_json::from_str(&body).unwrap();
-        let output = format_marine_json("London, England, United Kingdom", &marine);
+        let output = format_marine_json("London, England, United Kingdom", &marine).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["hours"].as_array().unwrap().len(), 3);
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn test_air_json_is_valid_json() {
-        let output = format_air_json("London", &sample_air());
+        let output = format_air_json("London", &sample_air()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("output is not valid JSON: {e}\n---\n{output}"));
         assert!(parsed.is_object());
@@ -476,7 +476,7 @@ mod tests {
 
     #[test]
     fn test_air_json_contains_location() {
-        let output = format_air_json("London, England, United Kingdom", &sample_air());
+        let output = format_air_json("London, England, United Kingdom", &sample_air()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(
             parsed["location"].as_str().unwrap(),
@@ -486,7 +486,7 @@ mod tests {
 
     #[test]
     fn test_air_json_contains_pm_values() {
-        let output = format_air_json("London", &sample_air());
+        let output = format_air_json("London", &sample_air()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert!((parsed["pm2_5"].as_f64().unwrap() - 8.2).abs() < 0.001);
         assert!((parsed["pm10"].as_f64().unwrap() - 14.7).abs() < 0.001);
@@ -494,7 +494,7 @@ mod tests {
 
     #[test]
     fn test_air_json_contains_aqi_and_category() {
-        let output = format_air_json("London", &sample_air());
+        let output = format_air_json("London", &sample_air()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
         assert_eq!(parsed["us_aqi"].as_i64().unwrap(), 35);
         assert_eq!(parsed["us_aqi_category"].as_str().unwrap(), "Good");
@@ -506,7 +506,7 @@ mod tests {
         let body = std::fs::read_to_string("tests/fixtures/air_london.json")
             .expect("fixture air_london.json");
         let air: crate::types::AirQualityResponse = serde_json::from_str(&body).unwrap();
-        let output = format_air_json("London, England, United Kingdom", &air);
+        let output = format_air_json("London, England, United Kingdom", &air).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&output)
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["location"].as_str().unwrap(), "London, England, United Kingdom");
