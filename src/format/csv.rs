@@ -52,15 +52,14 @@ pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> Strin
     let p_unit = escape_csv(&units.precipitation_sum);
     let w_unit = escape_csv(&units.wind_speed_10m_max);
 
-    let iter = daily.time.iter()
-        .zip(daily.weather_code.iter())
-        .zip(daily.temperature_2m_max.iter())
-        .zip(daily.temperature_2m_min.iter())
-        .zip(daily.precipitation_sum.iter())
-        .zip(daily.wind_speed_10m_max.iter());
-
-    for (((((date, &code), &t_max), &t_min), &precip), &wind) in iter {
-        let description = weather_description(code);
+    for day in daily.days() {
+        let description = weather_description(day.weather_code);
+        let code = day.weather_code;
+        let t_max = day.temperature_2m_max;
+        let t_min = day.temperature_2m_min;
+        let precip = day.precipitation_sum;
+        let wind = day.wind_speed_10m_max;
+        let date = day.date;
         out.push_str(&format!(
             "{loc},{date},{code},{desc},{t_max},{t_min},{t_unit},{precip},{p_unit},{wind},{w_unit}\n",
             desc = escape_csv(description),
@@ -90,12 +89,11 @@ pub fn format_marine_csv(location: &str, marine: &MarineResponse) -> String {
     let per_unit = escape_csv(&units.wave_period);
     let dir_unit = escape_csv(&units.wave_direction);
 
-    let iter = hourly.time.iter()
-        .zip(hourly.wave_height.iter())
-        .zip(hourly.wave_period.iter())
-        .zip(hourly.wave_direction.iter());
-
-    for (((time, &height), &period), &direction) in iter {
+    for hour in hourly.hours() {
+        let time = hour.time;
+        let height = hour.wave_height;
+        let period = hour.wave_period;
+        let direction = hour.wave_direction;
         out.push_str(&format!(
             "{loc},{time},{height},{ht_unit},{period},{per_unit},{direction},{dir_unit}\n",
         ));

@@ -79,6 +79,57 @@ pub struct DailyWeather {
     pub wind_speed_10m_max: Vec<f64>,
 }
 
+/// A single day's worth of forecast data, produced by [`DailyWeather::days`].
+pub struct DayRecord<'a> {
+    pub date: &'a str,
+    pub weather_code: i32,
+    pub temperature_2m_max: f64,
+    pub temperature_2m_min: f64,
+    pub precipitation_sum: f64,
+    pub wind_speed_10m_max: f64,
+}
+
+impl DailyWeather {
+    /// Iterate over the parallel day arrays as [`DayRecord`]s.
+    ///
+    /// Callers no longer need to hand-write the five-level `.zip()` chain.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use wx::types::{DailyWeather, DailyWeatherUnits, ForecastResponse};
+    /// let daily = DailyWeather {
+    ///     time: vec!["2026-04-18".to_string()],
+    ///     weather_code: vec![2],
+    ///     temperature_2m_max: vec![17.4],
+    ///     temperature_2m_min: vec![9.2],
+    ///     precipitation_sum: vec![0.0],
+    ///     wind_speed_10m_max: vec![18.5],
+    /// };
+    /// let days: Vec<_> = daily.days().collect();
+    /// assert_eq!(days[0].date, "2026-04-18");
+    /// assert_eq!(days[0].weather_code, 2);
+    /// ```
+    pub fn days(&self) -> impl Iterator<Item = DayRecord<'_>> {
+        self.time.iter()
+            .zip(self.weather_code.iter())
+            .zip(self.temperature_2m_max.iter())
+            .zip(self.temperature_2m_min.iter())
+            .zip(self.precipitation_sum.iter())
+            .zip(self.wind_speed_10m_max.iter())
+            .map(|(((((date, &weather_code), &temperature_2m_max), &temperature_2m_min), &precipitation_sum), &wind_speed_10m_max)| {
+                DayRecord {
+                    date: date.as_str(),
+                    weather_code,
+                    temperature_2m_max,
+                    temperature_2m_min,
+                    precipitation_sum,
+                    wind_speed_10m_max,
+                }
+            })
+    }
+}
+
 /// Unit strings for the daily forecast fields.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct DailyWeatherUnits {
@@ -153,6 +204,49 @@ pub struct MarineHourly {
     pub wave_period: Vec<f64>,
     /// Mean wave direction (°), one per hour.
     pub wave_direction: Vec<f64>,
+}
+
+/// A single hour's worth of marine data, produced by [`MarineHourly::hours`].
+pub struct HourRecord<'a> {
+    pub time: &'a str,
+    pub wave_height: f64,
+    pub wave_period: f64,
+    pub wave_direction: f64,
+}
+
+impl MarineHourly {
+    /// Iterate over the parallel hour arrays as [`HourRecord`]s.
+    ///
+    /// Callers no longer need to hand-write the three-level `.zip()` chain.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use wx::types::{MarineHourly, MarineHourlyUnits, MarineResponse};
+    /// let hourly = MarineHourly {
+    ///     time: vec!["2026-04-18T00:00".to_string()],
+    ///     wave_height: vec![1.2],
+    ///     wave_period: vec![6.5],
+    ///     wave_direction: vec![240.0],
+    /// };
+    /// let hours: Vec<_> = hourly.hours().collect();
+    /// assert_eq!(hours[0].time, "2026-04-18T00:00");
+    /// assert!((hours[0].wave_height - 1.2).abs() < 0.001);
+    /// ```
+    pub fn hours(&self) -> impl Iterator<Item = HourRecord<'_>> {
+        self.time.iter()
+            .zip(self.wave_height.iter())
+            .zip(self.wave_period.iter())
+            .zip(self.wave_direction.iter())
+            .map(|(((time, &wave_height), &wave_period), &wave_direction)| {
+                HourRecord {
+                    time: time.as_str(),
+                    wave_height,
+                    wave_period,
+                    wave_direction,
+                }
+            })
+    }
 }
 
 /// Unit strings for the marine hourly fields.
@@ -327,5 +421,109 @@ mod tests {
         assert_eq!(weather_description(999), "Unknown");
         assert_eq!(weather_description(-1), "Unknown");
         assert_eq!(weather_description(100), "Unknown");
+    }
+
+    // ── DailyWeather::days ────────────────────────────────────────────────────
+
+    fn sample_daily() -> DailyWeather {
+        DailyWeather {
+            time: vec!["2026-04-18".to_string(), "2026-04-19".to_string()],
+            weather_code: vec![2, 61],
+            temperature_2m_max: vec![17.4, 14.1],
+            temperature_2m_min: vec![9.2, 10.5],
+            precipitation_sum: vec![0.0, 4.2],
+            wind_speed_10m_max: vec![18.5, 24.3],
+        }
+    }
+
+    #[test]
+    fn test_days_count_matches_time_array() {
+        let daily = sample_daily();
+        assert_eq!(daily.days().count(), 2);
+    }
+
+    #[test]
+    fn test_days_first_record_fields() {
+        let daily = sample_daily();
+        let day = daily.days().next().unwrap();
+        assert_eq!(day.date, "2026-04-18");
+        assert_eq!(day.weather_code, 2);
+        assert!((day.temperature_2m_max - 17.4).abs() < 0.001);
+        assert!((day.temperature_2m_min - 9.2).abs() < 0.001);
+        assert!((day.precipitation_sum - 0.0).abs() < 0.001);
+        assert!((day.wind_speed_10m_max - 18.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_days_second_record_fields() {
+        let daily = sample_daily();
+        let day = daily.days().nth(1).unwrap();
+        assert_eq!(day.date, "2026-04-19");
+        assert_eq!(day.weather_code, 61);
+        assert!((day.temperature_2m_max - 14.1).abs() < 0.001);
+        assert!((day.temperature_2m_min - 10.5).abs() < 0.001);
+        assert!((day.precipitation_sum - 4.2).abs() < 0.001);
+        assert!((day.wind_speed_10m_max - 24.3).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_days_empty_returns_no_records() {
+        let daily = DailyWeather {
+            time: vec![],
+            weather_code: vec![],
+            temperature_2m_max: vec![],
+            temperature_2m_min: vec![],
+            precipitation_sum: vec![],
+            wind_speed_10m_max: vec![],
+        };
+        assert_eq!(daily.days().count(), 0);
+    }
+
+    // ── MarineHourly::hours ───────────────────────────────────────────────────
+
+    fn sample_hourly() -> MarineHourly {
+        MarineHourly {
+            time: vec!["2026-04-18T00:00".to_string(), "2026-04-18T01:00".to_string()],
+            wave_height: vec![1.2, 1.1],
+            wave_period: vec![6.5, 6.3],
+            wave_direction: vec![240.0, 238.0],
+        }
+    }
+
+    #[test]
+    fn test_hours_count_matches_time_array() {
+        let hourly = sample_hourly();
+        assert_eq!(hourly.hours().count(), 2);
+    }
+
+    #[test]
+    fn test_hours_first_record_fields() {
+        let hourly = sample_hourly();
+        let hour = hourly.hours().next().unwrap();
+        assert_eq!(hour.time, "2026-04-18T00:00");
+        assert!((hour.wave_height - 1.2).abs() < 0.001);
+        assert!((hour.wave_period - 6.5).abs() < 0.001);
+        assert!((hour.wave_direction - 240.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_hours_second_record_fields() {
+        let hourly = sample_hourly();
+        let hour = hourly.hours().nth(1).unwrap();
+        assert_eq!(hour.time, "2026-04-18T01:00");
+        assert!((hour.wave_height - 1.1).abs() < 0.001);
+        assert!((hour.wave_period - 6.3).abs() < 0.001);
+        assert!((hour.wave_direction - 238.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_hours_empty_returns_no_records() {
+        let hourly = MarineHourly {
+            time: vec![],
+            wave_height: vec![],
+            wave_period: vec![],
+            wave_direction: vec![],
+        };
+        assert_eq!(hourly.hours().count(), 0);
     }
 }

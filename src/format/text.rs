@@ -52,15 +52,13 @@ pub fn format_forecast(location: &str, forecast: &ForecastResponse) -> String {
 
     let mut out = format!("{location}\n");
 
-    let iter = daily.time.iter()
-        .zip(daily.weather_code.iter())
-        .zip(daily.temperature_2m_max.iter())
-        .zip(daily.temperature_2m_min.iter())
-        .zip(daily.precipitation_sum.iter())
-        .zip(daily.wind_speed_10m_max.iter());
-
-    for (((((date, &code), &t_max), &t_min), &precip), &wind) in iter {
-        let description = weather_description(code);
+    for day in daily.days() {
+        let description = weather_description(day.weather_code);
+        let t_max = day.temperature_2m_max;
+        let t_min = day.temperature_2m_min;
+        let precip = day.precipitation_sum;
+        let wind = day.wind_speed_10m_max;
+        let date = day.date;
         out.push_str(&format!(
             "{date}  {description:<desc_width$}  {t_max}{t_unit} / {t_min}{t_unit}  \
              Precip: {precip}{p_unit}  Wind: {wind}{w_unit}\n"
@@ -104,15 +102,10 @@ pub fn format_marine(location: &str, marine: &MarineResponse) -> String {
         units.wave_direction,
     ));
 
-    let iter = hourly.time.iter()
-        .zip(hourly.wave_height.iter())
-        .zip(hourly.wave_period.iter())
-        .zip(hourly.wave_direction.iter());
-
-    for (((time, &height), &period), &direction) in iter {
+    for hour in hourly.hours() {
         out.push_str(&format!(
             "{:<time_width$} {:>8.1} {:>8.1} {:>10.0}\n",
-            time, height, period, direction,
+            hour.time, hour.wave_height, hour.wave_period, hour.wave_direction,
         ));
     }
     out

@@ -69,24 +69,19 @@ pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> serd
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
 
-    let days: Vec<serde_json::Value> = daily.time.iter()
-        .zip(daily.weather_code.iter())
-        .zip(daily.temperature_2m_max.iter())
-        .zip(daily.temperature_2m_min.iter())
-        .zip(daily.precipitation_sum.iter())
-        .zip(daily.wind_speed_10m_max.iter())
-        .map(|(((((date, &code), &t_max), &t_min), &precip), &wind)| {
-            let description = weather_description(code);
+    let days: Vec<serde_json::Value> = daily.days()
+        .map(|day| {
+            let description = weather_description(day.weather_code);
             json!({
-                "date": date,
-                "weather_code": code,
+                "date": day.date,
+                "weather_code": day.weather_code,
                 "description": description,
-                "temperature_max": t_max,
-                "temperature_min": t_min,
+                "temperature_max": day.temperature_2m_max,
+                "temperature_min": day.temperature_2m_min,
                 "temperature_unit": units.temperature_2m_max,
-                "precipitation": precip,
+                "precipitation": day.precipitation_sum,
                 "precipitation_unit": units.precipitation_sum,
-                "wind_speed_max": wind,
+                "wind_speed_max": day.wind_speed_10m_max,
                 "wind_speed_unit": units.wind_speed_10m_max,
             })
         })
@@ -109,18 +104,15 @@ pub fn format_marine_json(location: &str, marine: &MarineResponse) -> serde_json
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
 
-    let hours: Vec<serde_json::Value> = hourly.time.iter()
-        .zip(hourly.wave_height.iter())
-        .zip(hourly.wave_period.iter())
-        .zip(hourly.wave_direction.iter())
-        .map(|(((time, &height), &period), &direction)| {
+    let hours: Vec<serde_json::Value> = hourly.hours()
+        .map(|hour| {
             json!({
-                "time": time,
-                "wave_height": height,
+                "time": hour.time,
+                "wave_height": hour.wave_height,
                 "wave_height_unit": units.wave_height,
-                "wave_period": period,
+                "wave_period": hour.wave_period,
                 "wave_period_unit": units.wave_period,
-                "wave_direction": direction,
+                "wave_direction": hour.wave_direction,
                 "wave_direction_unit": units.wave_direction,
             })
         })
