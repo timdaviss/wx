@@ -6,9 +6,11 @@ use crate::format;
 use crate::geocode::geocode;
 use crate::types::ForecastResponse;
 
-/// Validate that a date string is in YYYY-MM-DD format.
+/// Validate that a date string is in YYYY-MM-DD format with a valid month
+/// (01–12) and day (01–31).
 ///
-/// Returns an error if the string doesn't match the expected format.
+/// Returns an error if the string doesn't match the expected format or if
+/// the month or day value is out of the valid range.
 fn validate_date(date: &str, field: &str) -> Result<()> {
     let parts: Vec<&str> = date.split('-').collect();
     if parts.len() != 3
@@ -19,6 +21,17 @@ fn validate_date(date: &str, field: &str) -> Result<()> {
     {
         bail!("Invalid {field} date '{date}': expected YYYY-MM-DD format");
     }
+
+    let month: u8 = parts[1].parse().unwrap_or(0);
+    let day: u8 = parts[2].parse().unwrap_or(0);
+
+    if !(1..=12).contains(&month) {
+        bail!("Invalid {field} date '{date}': month {month} is not in range 01–12");
+    }
+    if !(1..=31).contains(&day) {
+        bail!("Invalid {field} date '{date}': day {day} is not in range 01–31");
+    }
+
     Ok(())
 }
 
@@ -450,6 +463,49 @@ mod tests {
             msg.contains("start"),
             "error should mention the field name 'start', got: {msg}"
         );
+    }
+
+    #[test]
+    fn test_month_zero_is_invalid() {
+        let result = validate_date("2026-00-15", "start");
+        assert!(result.is_err(), "month 00 should be rejected");
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("month"), "error should mention 'month', got: {msg}");
+    }
+
+    #[test]
+    fn test_month_thirteen_is_invalid() {
+        let result = validate_date("2026-13-01", "end");
+        assert!(result.is_err(), "month 13 should be rejected");
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("month"), "error should mention 'month', got: {msg}");
+        assert!(msg.contains("end"), "error should mention the field name 'end', got: {msg}");
+    }
+
+    #[test]
+    fn test_day_zero_is_invalid() {
+        let result = validate_date("2026-06-00", "start");
+        assert!(result.is_err(), "day 00 should be rejected");
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("day"), "error should mention 'day', got: {msg}");
+    }
+
+    #[test]
+    fn test_day_thirty_two_is_invalid() {
+        let result = validate_date("2026-06-32", "end");
+        assert!(result.is_err(), "day 32 should be rejected");
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("day"), "error should mention 'day', got: {msg}");
+    }
+
+    #[test]
+    fn test_boundary_month_and_day_values_are_valid() {
+        // First and last valid month, arbitrary valid day
+        assert!(validate_date("2026-01-15", "start").is_ok(), "month 01 should be valid");
+        assert!(validate_date("2026-12-15", "end").is_ok(), "month 12 should be valid");
+        // First and last valid day of month
+        assert!(validate_date("2026-06-01", "start").is_ok(), "day 01 should be valid");
+        assert!(validate_date("2026-01-31", "end").is_ok(), "day 31 should be valid");
     }
 
     #[test]
