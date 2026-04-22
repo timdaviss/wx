@@ -75,6 +75,10 @@ pub struct MarineArgs {
     /// Output format
     #[arg(long, default_value = "text")]
     pub format: OutputFormat,
+
+    /// Unit system for wave height (metric = m, imperial = ft)
+    #[arg(long, default_value = "metric")]
+    pub units: Units,
 }
 
 #[derive(Parser, Debug)]
@@ -138,6 +142,27 @@ impl Units {
             Units::Imperial => {
                 "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
             }
+        }
+    }
+
+    /// Return the Open-Meteo marine query-string fragment for the chosen unit system.
+    ///
+    /// Returns an empty string for [`Units::Metric`] (the API default), or
+    /// the `length_unit=imperial` parameter for [`Units::Imperial`] (wave
+    /// heights in feet instead of metres).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wx::cli::Units;
+    ///
+    /// assert_eq!(Units::Metric.as_marine_query_params(), "");
+    /// assert!(Units::Imperial.as_marine_query_params().contains("imperial"));
+    /// ```
+    pub fn as_marine_query_params(&self) -> &'static str {
+        match self {
+            Units::Metric => "",
+            Units::Imperial => "&length_unit=imperial",
         }
     }
 }

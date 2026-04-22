@@ -1,17 +1,21 @@
 use anyhow::Result;
 
-use crate::cli::MarineArgs;
+use crate::cli::{MarineArgs, Units};
 use crate::client::HttpClient;
 use crate::format;
 use crate::geocode::geocode;
 use crate::types::MarineResponse;
 
 /// Fetch hourly marine / wave conditions for the given coordinates.
-fn fetch_marine(client: &dyn HttpClient, lat: f64, lon: f64) -> Result<MarineResponse> {
+///
+/// Pass `units = Units::Imperial` to receive wave heights in feet instead
+/// of the default metres.
+fn fetch_marine(client: &dyn HttpClient, lat: f64, lon: f64, units: &Units) -> Result<MarineResponse> {
+    let unit_params = units.as_marine_query_params();
     let url = format!(
         "https://marine-api.open-meteo.com/v1/marine\
          ?latitude={lat}&longitude={lon}\
-         &hourly=wave_height,wave_period,wave_direction&forecast_days=1"
+         &hourly=wave_height,wave_period,wave_direction&forecast_days=1{unit_params}"
     );
     let body = client.get(&url)?;
     let marine: MarineResponse = serde_json::from_str(&body)?;
@@ -21,7 +25,7 @@ fn fetch_marine(client: &dyn HttpClient, lat: f64, lon: f64) -> Result<MarineRes
 /// Run the `wx marine` command.
 pub fn run(client: &dyn HttpClient, args: &MarineArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
-    let marine = fetch_marine(client, lat, lon)?;
+    let marine = fetch_marine(client, lat, lon, &args.units)?;
     format::render_marine(&display_name, &marine, &args.format);
     Ok(())
 }
@@ -46,6 +50,20 @@ mod tests {
         mock
     }
 
+    fn mock_with_london_imperial() -> MockHttpClient {
+        let mut mock = MockHttpClient::new();
+
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let marine_response = std::fs::read_to_string("tests/fixtures/marine_london_imperial.json")
+            .expect("fixture marine_london_imperial.json");
+        mock.on_url_containing("marine-api.open-meteo.com", &marine_response);
+
+        mock
+    }
+
     // ── run() smoke tests ─────────────────────────────────────────────────────
 
     #[test]
@@ -54,6 +72,7 @@ mod tests {
         let args = MarineArgs {
             location: "london".to_string(),
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "marine text format failed: {result:?}");
@@ -65,6 +84,7 @@ mod tests {
         let args = MarineArgs {
             location: "london".to_string(),
             format: OutputFormat::Json,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "marine JSON format should succeed: {result:?}");
@@ -76,6 +96,7 @@ mod tests {
         let args = MarineArgs {
             location: "london".to_string(),
             format: OutputFormat::Csv,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "marine CSV format should succeed: {result:?}");
@@ -87,6 +108,7 @@ mod tests {
         let args = MarineArgs {
             location: "london".to_string(),
             format: OutputFormat::Table,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "marine Table format should succeed: {result:?}");
@@ -100,6 +122,7 @@ mod tests {
         let args = MarineArgs {
             location: "atlantis".to_string(),
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_err(), "expected error for unknown location");
@@ -115,7 +138,7 @@ mod tests {
     #[test]
     fn test_fetch_marine_london() {
         let mock = mock_with_london();
-        let result = fetch_marine(&mock, 51.5085, -0.1257);
+        let result = fetch_marine(&mock, 51.5085, -0.1257, &Units::Metric);
         assert!(result.is_ok(), "fetch_marine failed: {result:?}");
         let marine = result.unwrap();
         assert_eq!(marine.hourly.time.len(), 3);
@@ -141,7 +164,7 @@ mod tests {
         // The mock only responds to marine-api.open-meteo.com, so if the wrong
         // URL is built the call fails — proving the right endpoint is used.
         let mock = mock_with_london();
-        let result = fetch_marine(&mock, 51.5085, -0.1257);
+        let result = fetch_marine(&mock, 51.5085, -0.1257, &Units::Metric);
         assert!(
             result.is_ok(),
             "marine command must use marine-api.open-meteo.com: {result:?}"
@@ -151,10 +174,100 @@ mod tests {
     #[test]
     fn test_fetch_marine_units() {
         let mock = mock_with_london();
-        let marine = fetch_marine(&mock, 51.5085, -0.1257).unwrap();
+        let marine = fetch_marine(&mock, 51.5085, -0.1257, &Units::Metric).unwrap();
         assert_eq!(marine.hourly_units.wave_height, "m");
         assert_eq!(marine.hourly_units.wave_period, "s");
         assert_eq!(marine.hourly_units.wave_direction, "°");
+    }
+
+    // ── imperial units tests ──────────────────────────────────────────────────
+
+    #[test]
+    fn test_marine_london_imperial_succeeds() {
+        let mock = mock_with_london_imperial();
+        let args = MarineArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "imperial marine should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_fetch_marine_london_imperial() {
+        let mock = mock_with_london_imperial();
+        let result = fetch_marine(&mock, 51.5085, -0.1257, &Units::Imperial);
+        assert!(result.is_ok(), "fetch_marine with imperial units failed: {result:?}");
+        let marine = result.unwrap();
+        assert_eq!(marine.hourly_units.wave_height, "ft",
+            "imperial wave height unit should be ft");
+        assert!(
+            (marine.hourly.wave_height[0] - 3.9).abs() < 0.01,
+            "unexpected wave height in ft: {}",
+            marine.hourly.wave_height[0]
+        );
+        // Period and direction are unchanged between unit systems.
+        assert!(
+            (marine.hourly.wave_period[0] - 6.5).abs() < 0.01,
+            "wave period should be unchanged: {}",
+            marine.hourly.wave_period[0]
+        );
+    }
+
+    #[test]
+    fn test_marine_imperial_url_contains_length_unit_param() {
+        // Verify that imperial units cause &length_unit=imperial to be appended.
+        // The mock only matches when that substring is present in the URL.
+        let mut mock = MockHttpClient::new();
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let marine_response =
+            std::fs::read_to_string("tests/fixtures/marine_london_imperial.json")
+                .expect("fixture marine_london_imperial.json");
+        // Only match when the imperial parameter is present in the URL.
+        mock.on_url_containing("length_unit=imperial", &marine_response);
+
+        let args = MarineArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(
+            result.is_ok(),
+            "imperial URL param length_unit=imperial must be present: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_marine_metric_url_omits_unit_params() {
+        // Verify the Units helper returns the correct marine query-string fragments.
+        assert_eq!(Units::Metric.as_marine_query_params(), "");
+        assert!(
+            Units::Imperial.as_marine_query_params().contains("imperial"),
+            "imperial marine params should mention imperial"
+        );
+    }
+
+    #[test]
+    fn test_marine_imperial_output_contains_ft_unit() {
+        // Verify that text output produced from the imperial fixture contains
+        // the expected unit string (ft) and the correct wave height.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body =
+            std::fs::read_to_string("tests/fixtures/marine_london_imperial.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::text::format_marine(&display_name, &marine);
+        assert!(output.contains("London"), "output should contain location");
+        assert!(output.contains("ft"), "output should contain ft wave height unit");
+        assert!(output.contains("3.9"), "output should contain wave height 3.9 ft");
     }
 
     // ── format output tests ───────────────────────────────────────────────────
