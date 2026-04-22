@@ -207,18 +207,13 @@ pub fn format_air_table(location: &str, air: &AirQualityResponse) -> String {
     )
 }
 
-/// Return `max(header.len(), max(data))`, falling back to `header.len()`.
-fn column_width(header: &str, data: impl Iterator<Item = usize>) -> usize {
-    data.fold(header.len(), |acc, n| acc.max(n))
-}
-
 /// Pre-render a column and compute its display width in one step.
 ///
 /// Returns a [`Column`] containing the cell values and the column width
 /// `max(header.len(), max(cell.len()))`.  Pass the result directly into the
 /// `columns` slice of [`render_data_table`] — no destructuring required.
 fn rendered_col(header: &str, values: Vec<String>) -> Column {
-    let width = column_width(header, values.iter().map(|s| s.len()));
+    let width = values.iter().map(|s| s.len()).fold(header.len(), |acc, n| acc.max(n));
     Column { header: header.to_string(), cells: values, width }
 }
 
@@ -812,26 +807,6 @@ mod tests {
         // title + separator + N data rows
         let out = render_key_value_table("Title", &[("A", "1"), ("B", "2"), ("C", "3")]);
         assert_eq!(out.lines().count(), 5, "expected title + separator + 3 rows");
-    }
-
-    // ── column_width helper ───────────────────────────────────────────────────
-
-    #[test]
-    fn test_column_width_uses_header_when_data_is_shorter() {
-        let w = column_width("Description", [3_usize, 5].iter().copied());
-        assert_eq!(w, "Description".len());
-    }
-
-    #[test]
-    fn test_column_width_uses_data_when_longer_than_header() {
-        let w = column_width("Hi", [20_usize, 5].iter().copied());
-        assert_eq!(w, 20);
-    }
-
-    #[test]
-    fn test_column_width_empty_data() {
-        let w = column_width("Date", std::iter::empty());
-        assert_eq!(w, "Date".len());
     }
 
     // ── rendered_col helper ───────────────────────────────────────────────────
