@@ -57,6 +57,49 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
     )
 }
 
+/// Render a titled columnar table from pre-rendered columns.
+///
+/// `title` is printed as the first line.  `columns` is a slice of
+/// `(header, cells, width)` triples as returned by [`rendered_col`].
+/// Columns are separated by two spaces; the last column is never
+/// right-padded.  Returns the complete table as a `String`.
+fn render_data_table(title: &str, columns: &[(&str, Vec<String>, usize)]) -> String {
+    let n = columns.len();
+    // separator_total = sum of all widths + 2 chars gap between each pair of columns
+    let separator_total: usize = columns.iter().map(|(_, _, w)| w).sum::<usize>()
+        + if n > 1 { 2 * (n - 1) } else { 0 };
+
+    let row_count = columns.first().map_or(0, |(_, cells, _)| cells.len());
+
+    let mut out = format!("{title}\n");
+
+    // Header row — all columns padded to their width
+    for (i, (header, _, w)) in columns.iter().enumerate() {
+        if i > 0 { out.push_str("  "); }
+        out.push_str(&format!("{:<w$}", header));
+    }
+    out.push('\n');
+
+    // Separator
+    out.push_str(&"\u{2500}".repeat(separator_total));
+    out.push('\n');
+
+    // Data rows — all columns padded except the last
+    for row in 0..row_count {
+        for (i, (_, cells, w)) in columns.iter().enumerate() {
+            if i > 0 { out.push_str("  "); }
+            if i < n - 1 {
+                out.push_str(&format!("{:<w$}", cells[row]));
+            } else {
+                out.push_str(&cells[row]);
+            }
+        }
+        out.push('\n');
+    }
+
+    out
+}
+
 /// Format a multi-day forecast as a padded columnar table.
 ///
 /// The table has a header row and a separator line, followed by one row per
@@ -75,8 +118,6 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
 pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    // Pre-render every cell value and compute column widths via `rendered_col`
-    // so all six columns follow the same pattern.
     let (dates, w_date) = rendered_col("Date", daily.time.to_vec());
     let (descriptions, w_desc) = rendered_col("Description",
         daily.weather_code.iter().map(|&c| weather_description(c).to_string()).collect());
@@ -86,29 +127,17 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
         daily.temperature_2m_min.iter().map(|t| format!("{t} {}", units.temperature_2m_min)).collect());
     let (precips, w_precip) = rendered_col("Precip",
         daily.precipitation_sum.iter().map(|p| format!("{p} {}", units.precipitation_sum)).collect());
-    // Last column — no right-padding needed.
     let (winds, w_wind) = rendered_col("Wind",
         daily.wind_speed_10m_max.iter().map(|w| format!("{w} {}", units.wind_speed_10m_max)).collect());
 
-    let separator_total = w_date + 2 + w_desc + 2 + w_high + 2 + w_low + 2 + w_precip + 2 + w_wind;
-
-    let mut out = format!("{location}\n");
-    // Header row
-    out.push_str(&format!(
-        "{:<w_date$}  {:<w_desc$}  {:<w_high$}  {:<w_low$}  {:<w_precip$}  {:<w_wind$}\n",
-        "Date", "Description", "High", "Low", "Precip", "Wind",
-    ));
-    out.push_str(&"─".repeat(separator_total));
-    out.push('\n');
-
-    for i in 0..dates.len() {
-        out.push_str(&format!(
-            "{:<w_date$}  {:<w_desc$}  {:<w_high$}  {:<w_low$}  {:<w_precip$}  {}\n",
-            dates[i], descriptions[i], highs[i], lows[i], precips[i], winds[i],
-        ));
-    }
-
-    out
+    render_data_table(location, &[
+        ("Date", dates, w_date),
+        ("Description", descriptions, w_desc),
+        ("High", highs, w_high),
+        ("Low", lows, w_low),
+        ("Precip", precips, w_precip),
+        ("Wind", winds, w_wind),
+    ])
 }
 
 /// Format hourly marine conditions as a padded columnar table.
@@ -127,35 +156,20 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
 pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
-    // Pre-render every cell value and compute column widths via `rendered_col`
-    // so all four columns follow the same pattern.
     let (times, w_time) = rendered_col("Time", hourly.time.to_vec());
     let (heights, w_height) = rendered_col("Wave Ht",
         hourly.wave_height.iter().map(|h| format!("{h:.1} {}", units.wave_height)).collect());
     let (periods, w_period) = rendered_col("Period",
         hourly.wave_period.iter().map(|p| format!("{p:.1} {}", units.wave_period)).collect());
-    // Last column — no right-padding needed.
     let (directions, w_direction) = rendered_col("Direction",
         hourly.wave_direction.iter().map(|d| format!("{:.0} {}", d, units.wave_direction)).collect());
 
-    let separator_total = w_time + 2 + w_height + 2 + w_period + 2 + w_direction;
-
-    let mut out = format!("Marine Conditions — {location}\n");
-    out.push_str(&format!(
-        "{:<w_time$}  {:<w_height$}  {:<w_period$}  {:<w_direction$}\n",
-        "Time", "Wave Ht", "Period", "Direction",
-    ));
-    out.push_str(&"\u{2500}".repeat(separator_total));
-    out.push('\n');
-
-    for i in 0..times.len() {
-        out.push_str(&format!(
-            "{:<w_time$}  {:<w_height$}  {:<w_period$}  {}\n",
-            times[i], heights[i], periods[i], directions[i],
-        ));
-    }
-
-    out
+    render_data_table(&format!("Marine Conditions — {location}"), &[
+        ("Time", times, w_time),
+        ("Wave Ht", heights, w_height),
+        ("Period", periods, w_period),
+        ("Direction", directions, w_direction),
+    ])
 }
 
 /// Format current air quality as an aligned two-column table.
@@ -714,5 +728,66 @@ mod tests {
         let (out, w) = rendered_col("Date", vec![]);
         assert!(out.is_empty());
         assert_eq!(w, "Date".len());
+    }
+
+    // ── render_data_table helper ──────────────────────────────────────────────
+
+    #[test]
+    fn test_render_data_table_title_is_first_line() {
+        let col_a = vec!["r1".to_string()];
+        let col_b = vec!["val".to_string()];
+        let out = render_data_table("My Title", &[
+            ("A", col_a, 2),
+            ("B", col_b, 3),
+        ]);
+        assert!(out.starts_with("My Title\n"), "first line should be the title");
+    }
+
+    #[test]
+    fn test_render_data_table_header_and_separator_same_width() {
+        // The header row must have the same character width as the separator so
+        // the table looks square regardless of data values.
+        let col_a = vec!["short".to_string()];
+        let col_b = vec!["a_longer_value".to_string()];
+        let out = render_data_table("Title", &[
+            ("A", col_a, 5),
+            ("B", col_b, 14),
+        ]);
+        let lines: Vec<&str> = out.lines().collect();
+        // lines[0] = title, lines[1] = header, lines[2] = separator
+        let header_len = lines[1].chars().count();
+        let separator_len = lines[2].chars().count();
+        assert_eq!(
+            header_len, separator_len,
+            "header and separator must be the same width; header={header_len}, separator={separator_len}"
+        );
+    }
+
+    #[test]
+    fn test_render_data_table_last_column_not_padded() {
+        // The last column cell should not be followed by trailing spaces.
+        let col_a = vec!["abc".to_string()];
+        let col_b = vec!["x".to_string()]; // shorter than header "LongHeader"
+        let out = render_data_table("Title", &[
+            ("A", col_a, 3),
+            ("LongHeader", col_b, 10),
+        ]);
+        let lines: Vec<&str> = out.lines().collect();
+        // lines[3] is the data row; it must end with the cell value, not spaces
+        let data_line = lines[3];
+        assert!(
+            data_line.ends_with('x'),
+            "last column should not be right-padded; data row = {data_line:?}"
+        );
+    }
+
+    #[test]
+    fn test_render_data_table_line_count() {
+        // title + header + separator + N data rows
+        let cells: Vec<String> = vec!["v1".to_string(), "v2".to_string()];
+        let out = render_data_table("Title", &[
+            ("Col", cells, 3),
+        ]);
+        assert_eq!(out.lines().count(), 5, "expected title + header + separator + 2 data rows");
     }
 }
