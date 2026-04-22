@@ -698,6 +698,70 @@ mod tests {
         assert!(output.contains("2026-04-18T00:00"), "should contain timestamp from fixture");
     }
 
+    #[test]
+    fn test_format_marine_table_imperial_from_fixture() {
+        // Verify that format_marine_table emits `ft` as the wave height unit,
+        // correct imperial values (3.9, 3.6, 3.3 ft), unchanged wave period
+        // unit (`s`), all three timestamps, a separator line, and a header row
+        // when built from the imperial marine fixture — closing the gap where
+        // format_marine_table in the table formatter was tested against the
+        // metric fixture but had no corresponding fixture-backed test for
+        // imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/marine_london_imperial.json")
+            .expect("fixture marine_london_imperial.json");
+        let marine: MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine_table("London, England, United Kingdom", &marine);
+
+        assert!(output.contains("London"), "should contain location from imperial fixture");
+        assert!(
+            output.contains(" ft"),
+            "table output should contain ft as wave height unit in imperial mode"
+        );
+        assert!(
+            output.contains("3.9"),
+            "table output should contain first wave height 3.9 ft"
+        );
+        assert!(
+            output.contains("3.6"),
+            "table output should contain second wave height 3.6 ft"
+        );
+        assert!(
+            output.contains("3.3"),
+            "table output should contain third wave height 3.3 ft"
+        );
+        // Wave period unit is unchanged between unit systems
+        assert!(
+            output.contains(" s"),
+            "table output should contain s as wave period unit"
+        );
+        assert!(
+            output.contains("2026-04-18T00:00"),
+            "table output should contain first timestamp from imperial fixture"
+        );
+        assert!(
+            output.contains("2026-04-18T01:00"),
+            "table output should contain second timestamp from imperial fixture"
+        );
+        assert!(
+            output.contains("2026-04-18T02:00"),
+            "table output should contain third timestamp from imperial fixture"
+        );
+        assert!(output.contains('\u{2500}'), "table output should contain a separator line");
+        assert!(output.contains("Wave Ht"), "table output should contain 'Wave Ht' header");
+        assert!(output.contains("Period"), "table output should contain 'Period' header");
+        assert!(output.contains("Direction"), "table output should contain 'Direction' header");
+        // header and separator must be the same width
+        let lines: Vec<&str> = output.lines().collect();
+        // lines[0] = title, lines[1] = header, lines[2] = separator
+        let header_len = lines[1].chars().count();
+        let separator_len = lines[2].chars().count();
+        assert_eq!(
+            header_len, separator_len,
+            "header and separator must be the same width for imperial marine table; \
+             header={header_len}, separator={separator_len}"
+        );
+    }
+
     // ── format_air_table ─────────────────────────────────────────────────────
 
     fn sample_air() -> AirQualityResponse {
