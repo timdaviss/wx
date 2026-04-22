@@ -103,10 +103,37 @@ fn test_now_invalid_units() {
 }
 
 #[test]
+fn test_forecast_missing_location() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .arg("forecast")
+        .assert()
+        .failure();
+}
+
+#[test]
 fn test_forecast_invalid_format() {
     Command::cargo_bin("wx")
         .unwrap()
         .args(["forecast", "london", "--format", "yaml"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_forecast_invalid_units() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["forecast", "london", "--units", "kelvin"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_history_missing_location() {
+    Command::cargo_bin("wx")
+        .unwrap()
+        .args(["history", "--start", "2026-01-01", "--end", "2026-01-03"])
         .assert()
         .failure();
 }
