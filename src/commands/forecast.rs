@@ -3,22 +3,8 @@ use anyhow::{bail, Result};
 use crate::cli::{ForecastArgs, OutputFormat};
 use crate::client::HttpClient;
 use crate::format;
-use crate::types::{ForecastResponse, GeocodingResponse};
-
-/// Resolve a location name to coordinates via Open-Meteo geocoding.
-fn geocode(client: &dyn HttpClient, location: &str) -> Result<(String, f64, f64)> {
-    let url = format!(
-        "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=en&format=json",
-        urlencoding(location)
-    );
-    let body = client.get(&url)?;
-    let geo: GeocodingResponse = serde_json::from_str(&body)?;
-
-    match geo.results.first() {
-        Some(result) => Ok((result.display_name(), result.latitude, result.longitude)),
-        None => bail!("Location not found: {location}"),
-    }
-}
+use crate::geocode::geocode;
+use crate::types::ForecastResponse;
 
 /// Fetch daily forecast for the given coordinates.
 ///
@@ -52,13 +38,6 @@ pub fn run(client: &dyn HttpClient, args: &ForecastArgs) -> Result<()> {
     }
 
     Ok(())
-}
-
-/// Minimal URL encoding for location names (shared with the `now` command).
-fn urlencoding(s: &str) -> String {
-    s.replace(' ', "%20")
-        .replace('&', "%26")
-        .replace('?', "%3F")
 }
 
 #[cfg(test)]
@@ -139,45 +118,6 @@ mod tests {
         };
         let result = run(&mock, &args);
         assert!(result.is_err(), "JSON format should return an error");
-    }
-
-    #[test]
-    fn test_geocode_london() {
-        let mock = mock_with_london();
-        let (name, lat, lon) = geocode(&mock, "london").unwrap();
-        assert!(name.contains("London"));
-        assert!((lat - 51.5085).abs() < 0.01);
-        assert!((lon - (-0.1257)).abs() < 0.01);
-    }
-
-    #[test]
-    fn test_urlencoding_space() {
-        assert_eq!(urlencoding("new york"), "new%20york");
-    }
-
-    #[test]
-    fn test_urlencoding_plain() {
-        assert_eq!(urlencoding("london"), "london");
-    }
-
-    #[test]
-    fn test_urlencoding_multiple_spaces() {
-        assert_eq!(urlencoding("los angeles ca"), "los%20angeles%20ca");
-    }
-
-    #[test]
-    fn test_urlencoding_ampersand() {
-        assert_eq!(urlencoding("fish&chips"), "fish%26chips");
-    }
-
-    #[test]
-    fn test_urlencoding_question_mark() {
-        assert_eq!(urlencoding("what?town"), "what%3Ftown");
-    }
-
-    #[test]
-    fn test_urlencoding_all_special_chars() {
-        assert_eq!(urlencoding("a b&c?d"), "a%20b%26c%3Fd");
     }
 
     #[test]

@@ -3,26 +3,8 @@ use anyhow::{bail, Result};
 use crate::cli::{NowArgs, OutputFormat};
 use crate::client::HttpClient;
 use crate::format;
-use crate::types::{CurrentWeatherResponse, GeocodingResponse};
-
-/// Resolve a location name to coordinates via Open-Meteo geocoding.
-fn geocode(client: &dyn HttpClient, location: &str) -> Result<(String, f64, f64)> {
-    let url = format!(
-        "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=en&format=json",
-        urlencoding(location)
-    );
-    let body = client.get(&url)?;
-    let geo: GeocodingResponse = serde_json::from_str(&body)?;
-
-    match geo.results.first() {
-        Some(result) => Ok((
-            result.display_name(),
-            result.latitude,
-            result.longitude,
-        )),
-        None => bail!("Location not found: {location}"),
-    }
-}
+use crate::geocode::geocode;
+use crate::types::CurrentWeatherResponse;
 
 /// Fetch current weather for the given coordinates.
 fn fetch_current(client: &dyn HttpClient, lat: f64, lon: f64) -> Result<CurrentWeatherResponse> {
@@ -51,13 +33,6 @@ pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
     }
 
     Ok(())
-}
-
-/// Minimal URL encoding for location names.
-fn urlencoding(s: &str) -> String {
-    s.replace(' ', "%20")
-        .replace('&', "%26")
-        .replace('?', "%3F")
 }
 
 #[cfg(test)]
@@ -105,15 +80,6 @@ mod tests {
     }
 
     #[test]
-    fn test_geocode_london() {
-        let mock = mock_with_london();
-        let (name, lat, lon) = geocode(&mock, "london").unwrap();
-        assert!(name.contains("London"));
-        assert!((lat - 51.5085).abs() < 0.01);
-        assert!((lon - (-0.1257)).abs() < 0.01);
-    }
-
-    #[test]
     fn test_json_format_not_yet_implemented() {
         let mock = mock_with_london();
         let args = NowArgs {
@@ -151,36 +117,6 @@ mod tests {
         assert!(output.contains("\u{b0}C"), "output should contain unit \u{b0}C");
         assert!(output.contains("Overcast"), "output should contain weather description");
         assert!(output.contains("99"), "output should contain humidity 99");
-    }
-
-    #[test]
-    fn test_urlencoding_plain_text() {
-        assert_eq!(urlencoding("london"), "london");
-    }
-
-    #[test]
-    fn test_urlencoding_space() {
-        assert_eq!(urlencoding("new york"), "new%20york");
-    }
-
-    #[test]
-    fn test_urlencoding_multiple_spaces() {
-        assert_eq!(urlencoding("los angeles ca"), "los%20angeles%20ca");
-    }
-
-    #[test]
-    fn test_urlencoding_ampersand() {
-        assert_eq!(urlencoding("fish&chips"), "fish%26chips");
-    }
-
-    #[test]
-    fn test_urlencoding_question_mark() {
-        assert_eq!(urlencoding("what?town"), "what%3Ftown");
-    }
-
-    #[test]
-    fn test_urlencoding_all_special_chars() {
-        assert_eq!(urlencoding("a b&c?d"), "a%20b%26c%3Fd");
     }
 
     #[test]
