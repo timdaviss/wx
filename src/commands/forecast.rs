@@ -326,6 +326,103 @@ mod tests {
     }
 
     #[test]
+    fn test_forecast_imperial_csv_output_contains_imperial_units() {
+        // Verify that format_forecast_csv produces correct field values and
+        // unit strings when the underlying data comes from the imperial fixture —
+        // closing the gap where forecast's CSV output path was only tested with
+        // metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let forecast_body =
+            std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json").unwrap();
+        let forecast: crate::types::ForecastResponse =
+            serde_json::from_str(&forecast_body).unwrap();
+
+        let output = crate::format::csv::format_forecast_csv(&display_name, &forecast);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 day rows
+        assert_eq!(lines.len(), 4, "expected header + 3 day rows");
+        assert!(lines[0].contains("date"), "header should contain 'date'");
+        assert!(
+            lines[1].contains("2026-04-18"),
+            "first data row should contain first date"
+        );
+        assert!(
+            lines[1].contains("63.3"),
+            "first data row should contain imperial max temp 63.3"
+        );
+        assert!(
+            output.contains("\u{b0}F"),
+            "CSV output should contain °F temperature unit"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "CSV output should contain mp/h wind unit"
+        );
+        assert!(
+            output.contains("inch"),
+            "CSV output should contain inch precipitation unit"
+        );
+    }
+
+    #[test]
+    fn test_forecast_imperial_table_output_contains_imperial_units() {
+        // Verify that format_forecast_table produces the correct unit strings
+        // (°F, mp/h, inch) and temperature values when the underlying data
+        // comes from the imperial fixture — closing the gap where forecast's
+        // table output path was only tested with metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let forecast_body =
+            std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json").unwrap();
+        let forecast: crate::types::ForecastResponse =
+            serde_json::from_str(&forecast_body).unwrap();
+
+        let output = crate::format::table::format_forecast_table(&display_name, &forecast);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains('─'), "table output should contain separator");
+        assert!(output.contains("Date"), "table output should contain 'Date' header");
+        assert!(output.contains("High"), "table output should contain 'High' header");
+        assert!(output.contains("Low"), "table output should contain 'Low' header");
+        assert!(
+            output.contains("2026-04-18"),
+            "table output should contain first date"
+        );
+        assert!(
+            output.contains("2026-04-19"),
+            "table output should contain second date"
+        );
+        assert!(
+            output.contains("2026-04-20"),
+            "table output should contain third date"
+        );
+        assert!(
+            output.contains("\u{b0}F"),
+            "table output should contain °F temperature unit"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "table output should contain mp/h wind unit"
+        );
+        assert!(
+            output.contains("inch"),
+            "table output should contain inch precipitation unit"
+        );
+        assert!(
+            output.contains("63.3"),
+            "table output should contain first day max temperature in °F"
+        );
+        assert!(
+            output.contains("48.6"),
+            "table output should contain first day min temperature in °F"
+        );
+    }
+
+    #[test]
     fn test_forecast_imperial_json_output_contains_imperial_units() {
         // Verify that format_forecast_json produces correct field values and
         // unit strings when the underlying data comes from the imperial fixture —
