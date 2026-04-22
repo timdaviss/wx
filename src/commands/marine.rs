@@ -437,4 +437,40 @@ mod tests {
         assert!(output.contains('─'), "table output should have a separator line");
         assert!(output.contains("1.2"), "table output should contain wave height from fixture");
     }
+
+    #[test]
+    fn test_marine_imperial_table_output_contains_ft_unit() {
+        // Verify that format_marine_table produces the correct unit string (ft)
+        // and wave height value when the underlying data comes from the imperial
+        // fixture — closing the gap where marine table output was only tested
+        // with metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body =
+            std::fs::read_to_string("tests/fixtures/marine_london_imperial.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::table::format_marine_table(&display_name, &marine);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains('─'), "table output should have a separator line");
+        assert!(
+            output.contains("ft"),
+            "table output should contain ft as wave height unit in imperial mode"
+        );
+        assert!(
+            output.contains("3.9"),
+            "table output should contain first wave height 3.9 ft"
+        );
+        // Period and direction units are unchanged between unit systems.
+        assert!(
+            output.contains(" s"),
+            "table output should contain s as wave period unit"
+        );
+        assert!(
+            output.contains("2026-04-18T00:00"),
+            "table output should contain first timestamp from fixture"
+        );
+    }
 }
