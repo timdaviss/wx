@@ -357,6 +357,56 @@ mod tests {
     }
 
     #[test]
+    fn test_format_current_json_imperial_from_fixture() {
+        // Verify that format_current_json produces the correct imperial unit
+        // strings (°F, mp/h) and values when built from the imperial fixture —
+        // closing the gap where format_current_json in the JSON formatter was
+        // only tested against the metric fixture and had no corresponding
+        // fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/now_london_imperial.json")
+            .expect("fixture now_london_imperial.json");
+        let weather: CurrentWeatherResponse = serde_json::from_str(&body).unwrap();
+        let output = format_current_json("London, England, United Kingdom", &weather).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(
+            parsed["location"].as_str().unwrap(),
+            "London, England, United Kingdom",
+            "location should match"
+        );
+        assert!(
+            (parsed["temperature"].as_f64().unwrap() - 60.4).abs() < 0.001,
+            "unexpected temperature in imperial JSON output: {}",
+            parsed["temperature"]
+        );
+        assert_eq!(
+            parsed["temperature_unit"].as_str().unwrap(),
+            "\u{b0}F",
+            "temperature unit should be °F in imperial mode"
+        );
+        assert!(
+            (parsed["wind_speed"].as_f64().unwrap() - 8.5).abs() < 0.001,
+            "unexpected wind speed in imperial JSON output: {}",
+            parsed["wind_speed"]
+        );
+        assert_eq!(
+            parsed["wind_speed_unit"].as_str().unwrap(),
+            "mp/h",
+            "wind speed unit should be mp/h in imperial mode"
+        );
+        assert_eq!(
+            parsed["description"].as_str().unwrap(),
+            "Partly cloudy",
+            "description for weather code 2 should be Partly cloudy"
+        );
+        assert_eq!(
+            parsed["time"].as_str().unwrap(),
+            "2026-04-18T18:00",
+            "time should match the imperial fixture"
+        );
+    }
+
+    #[test]
     fn test_format_forecast_json_from_fixture() {
         let body = std::fs::read_to_string("tests/fixtures/forecast_london.json")
             .expect("fixture forecast_london.json");
