@@ -75,11 +75,11 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
 pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    // Pre-render every cell value and compute column widths in one step.
-    let dates: Vec<&str> = daily.time.iter().map(String::as_str).collect();
-    let descriptions: Vec<&str> = daily.weather_code.iter().map(|&c| weather_description(c)).collect();
-    let w_date = column_width("Date", dates.iter().map(|s| s.len()));
-    let w_desc = column_width("Description", descriptions.iter().map(|s| s.len()));
+    // Pre-render every cell value and compute column widths via `rendered_col`
+    // so all six columns follow the same pattern.
+    let (dates, w_date) = rendered_col("Date", daily.time.to_vec());
+    let (descriptions, w_desc) = rendered_col("Description",
+        daily.weather_code.iter().map(|&c| weather_description(c).to_string()).collect());
     let (highs, w_high) = rendered_col("High",
         daily.temperature_2m_max.iter().map(|t| format!("{t} {}", units.temperature_2m_max)).collect());
     let (lows, w_low) = rendered_col("Low",
@@ -127,9 +127,9 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
 pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
-    // Pre-render every cell value and compute column widths in one step.
-    let times: Vec<&str> = hourly.time.iter().map(String::as_str).collect();
-    let w_time = column_width("Time", times.iter().map(|s| s.len()));
+    // Pre-render every cell value and compute column widths via `rendered_col`
+    // so all four columns follow the same pattern.
+    let (times, w_time) = rendered_col("Time", hourly.time.to_vec());
     let (heights, w_height) = rendered_col("Wave Ht",
         hourly.wave_height.iter().map(|h| format!("{h:.1} {}", units.wave_height)).collect());
     let (periods, w_period) = rendered_col("Period",
