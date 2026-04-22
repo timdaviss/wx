@@ -436,6 +436,41 @@ mod tests {
     }
 
     #[test]
+    fn test_format_marine_imperial_from_fixture() {
+        // Verify format_marine produces the expected imperial unit string (ft)
+        // and correct wave height values when built from the imperial marine
+        // fixture — closing the gap where format_marine in the text formatter
+        // was tested against the metric fixture but had no corresponding
+        // fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/marine_london_imperial.json")
+            .expect("fixture marine_london_imperial.json");
+        let marine: crate::types::MarineResponse = serde_json::from_str(&body).unwrap();
+        let output = format_marine("London, England, United Kingdom", &marine);
+        assert!(output.contains("London"), "should contain location from imperial fixture");
+        assert!(output.contains("ft"), "should contain ft wave height unit from imperial fixture");
+        assert!(output.contains("3.9"), "should contain wave height 3.9 ft from imperial fixture");
+        assert!(output.contains("3.6"), "should contain wave height 3.6 ft from imperial fixture");
+        assert!(output.contains("3.3"), "should contain wave height 3.3 ft from imperial fixture");
+        assert!(output.contains("6.5"), "should contain wave period 6.5 s from imperial fixture");
+        assert!(output.contains("s"), "should contain wave period unit s from imperial fixture");
+        assert!(
+            output.contains("2026-04-18T00:00"),
+            "should contain first timestamp from imperial fixture"
+        );
+        assert!(
+            output.contains("2026-04-18T01:00"),
+            "should contain second timestamp from imperial fixture"
+        );
+        assert!(
+            output.contains("2026-04-18T02:00"),
+            "should contain third timestamp from imperial fixture"
+        );
+        // Verify row count: 1 title + 1 column header + 1 units row + 3 data rows = 6
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 6, "expected 6 lines (title + header + units + 3 data rows), got:\n{output}");
+    }
+
+    #[test]
     fn test_format_marine_time_column_adapts_to_long_timestamps() {
         // When timestamps are longer than the typical 16-char ISO format,
         // the time column must widen so the subsequent columns are not pushed
