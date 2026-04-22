@@ -372,6 +372,48 @@ mod tests {
     }
 
     #[test]
+    fn test_now_imperial_csv_output_contains_imperial_units() {
+        // Verify that format_current_csv produces correct field values and
+        // unit strings when the underlying data comes from the imperial fixture —
+        // closing the gap where now's CSV output path was only tested with
+        // metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body =
+            std::fs::read_to_string("tests/fixtures/now_london_imperial.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::csv::format_current_csv(&display_name, &weather);
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 2, "expected header + 1 data row");
+        assert!(lines[0].contains("temperature_unit"), "header should contain 'temperature_unit'");
+        assert!(lines[0].contains("wind_speed_unit"), "header should contain 'wind_speed_unit'");
+        assert!(
+            lines[1].contains("60.4"),
+            "data row should contain imperial temperature 60.4 °F"
+        );
+        assert!(
+            output.contains("\u{b0}F"),
+            "CSV output should contain °F temperature unit"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "CSV output should contain mp/h wind unit"
+        );
+        assert!(
+            lines[1].contains("8.5"),
+            "data row should contain wind speed 8.5 mp/h"
+        );
+        assert!(
+            lines[1].contains("38"),
+            "data row should contain humidity 38%"
+        );
+    }
+
+    #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
         // Return an empty results array to simulate a location that isn't found.
