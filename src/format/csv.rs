@@ -389,6 +389,33 @@ mod tests {
     }
 
     #[test]
+    fn test_format_current_csv_imperial_from_fixture() {
+        // Verify that format_current_csv emits °F as the temperature unit,
+        // mp/h as the wind speed unit, and the correct imperial values
+        // (60.4 °F, 8.5 mp/h) when built from the imperial fixture —
+        // closing the gap where format_current_csv was only tested against
+        // the metric fixture and had no corresponding fixture-backed test
+        // for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/now_london_imperial.json")
+            .expect("fixture now_london_imperial.json");
+        let weather: CurrentWeatherResponse = serde_json::from_str(&body).unwrap();
+        let output = format_current_csv("London", &weather);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 1 data row
+        assert_eq!(lines.len(), 2, "expected header + 1 data row");
+        assert!(output.contains("60.4"), "should contain °F temperature from fixture");
+        assert!(output.contains("8.5"), "should contain mp/h wind speed from fixture");
+        assert!(output.contains("\u{b0}F"), "temperature unit should be °F");
+        assert!(output.contains("mp/h"), "wind speed unit should be mp/h");
+        assert!(output.contains("Partly cloudy"), "should contain weather description");
+        assert!(output.contains("2026-04-18T18:00"), "should contain observation timestamp");
+        // header and data row must have the same number of comma-separated fields
+        let header_count = lines[0].split(',').count();
+        let data_count = lines[1].split(',').count();
+        assert_eq!(header_count, data_count, "header and data rows should have the same field count");
+    }
+
+    #[test]
     fn test_format_forecast_csv_from_fixture() {
         let body = std::fs::read_to_string("tests/fixtures/forecast_london.json")
             .expect("fixture forecast_london.json");
