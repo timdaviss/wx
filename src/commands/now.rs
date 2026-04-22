@@ -141,6 +141,33 @@ mod tests {
     }
 
     #[test]
+    fn test_fetch_current_london() {
+        let mock = mock_with_london();
+        let result = fetch_current(&mock, 51.5085, -0.1257);
+        assert!(result.is_ok(), "fetch_current failed: {result:?}");
+        let weather = result.unwrap();
+        assert!(
+            (weather.current.temperature_2m - 15.8).abs() < 0.01,
+            "unexpected temperature: {}",
+            weather.current.temperature_2m
+        );
+        assert_eq!(weather.current.weather_code, 2);
+        assert!(
+            (weather.current.wind_speed_10m - 13.7).abs() < 0.01,
+            "unexpected wind speed: {}",
+            weather.current.wind_speed_10m
+        );
+        assert!(
+            (weather.current.relative_humidity_2m - 38.0).abs() < 0.01,
+            "unexpected humidity: {}",
+            weather.current.relative_humidity_2m
+        );
+        assert_eq!(weather.current.time, "2026-04-18T18:00");
+        assert_eq!(weather.current_units.temperature_2m, "\u{b0}C");
+        assert_eq!(weather.current_units.wind_speed_10m, "km/h");
+    }
+
+    #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
         // Return an empty results array to simulate a location that isn't found.
