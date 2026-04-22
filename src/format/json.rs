@@ -46,7 +46,9 @@ pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> 
         "wind_speed_unit": units.wind_speed_10m,
     });
 
-    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
+    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    s.push('\n');
+    s
 }
 
 /// Format a multi-day forecast as a JSON string.
@@ -81,7 +83,9 @@ pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> Stri
         "days": days,
     });
 
-    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
+    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    s.push('\n');
+    s
 }
 
 /// Format hourly marine conditions as a JSON string.
@@ -112,7 +116,9 @@ pub fn format_marine_json(location: &str, marine: &MarineResponse) -> String {
         "hours": hours,
     });
 
-    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
+    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    s.push('\n');
+    s
 }
 
 /// Format current air quality as a JSON string.
@@ -136,7 +142,9 @@ pub fn format_air_json(location: &str, air: &AirQualityResponse) -> String {
         "european_aqi": current.european_aqi,
     });
 
-    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
+    let mut s = serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail");
+    s.push('\n');
+    s
 }
 
 #[cfg(test)]
