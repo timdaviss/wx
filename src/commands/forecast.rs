@@ -463,4 +463,46 @@ mod tests {
             "precipitation unit should be inch"
         );
     }
+
+    #[test]
+    fn test_forecast_metric_json_output_contains_metric_units() {
+        // Verify that format_forecast_json produces correct metric field values
+        // and unit strings when the underlying data comes from the metric
+        // fixture — the symmetric counterpart to
+        // test_forecast_imperial_json_output_contains_imperial_units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let forecast_body =
+            std::fs::read_to_string("tests/fixtures/forecast_london.json").unwrap();
+        let forecast: crate::types::ForecastResponse =
+            serde_json::from_str(&forecast_body).unwrap();
+
+        let output = crate::format::json::format_forecast_json(&display_name, &forecast).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["days"].as_array().unwrap().len(), 3);
+        assert!(
+            (parsed["days"][0]["temperature_max"].as_f64().unwrap() - 17.4).abs() < 0.001,
+            "unexpected temperature_max in metric JSON output"
+        );
+        assert_eq!(
+            parsed["days"][0]["temperature_unit"].as_str().unwrap(),
+            "\u{b0}C",
+            "temperature unit should be °C for metric"
+        );
+        assert_eq!(
+            parsed["days"][0]["wind_speed_unit"].as_str().unwrap(),
+            "km/h",
+            "wind speed unit should be km/h for metric"
+        );
+        assert_eq!(
+            parsed["days"][0]["precipitation_unit"].as_str().unwrap(),
+            "mm",
+            "precipitation unit should be mm for metric"
+        );
+    }
 }
