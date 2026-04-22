@@ -54,14 +54,14 @@ pub fn format_forecast(location: &str, forecast: &ForecastResponse) -> String {
 
     for day in daily.days() {
         let description = weather_description(day.weather_code);
-        let t_max = day.temperature_2m_max;
-        let t_min = day.temperature_2m_min;
-        let precip = day.precipitation_sum;
-        let wind = day.wind_speed_10m_max;
-        let date = day.date;
         out.push_str(&format!(
             "{date}  {description:<desc_width$}  {t_max}{t_unit} / {t_min}{t_unit}  \
-             Precip: {precip}{p_unit}  Wind: {wind}{w_unit}\n"
+             Precip: {precip}{p_unit}  Wind: {wind}{w_unit}\n",
+            date = day.date,
+            t_max = day.temperature_2m_max,
+            t_min = day.temperature_2m_min,
+            precip = day.precipitation_sum,
+            wind = day.wind_speed_10m_max,
         ));
     }
 
