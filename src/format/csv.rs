@@ -36,33 +36,30 @@ pub fn format_current_csv(location: &str, weather: &CurrentWeatherResponse) -> S
 pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-
-    let mut out = String::new();
-    // Header row
-    out.push_str("location,date,weather_code,description,");
-    out.push_str("temperature_max,temperature_min,temperature_unit,");
-    out.push_str("precipitation,precipitation_unit,wind_speed_max,wind_speed_unit\n");
-
     let loc = escape_csv(location);
     let t_unit = escape_csv(&units.temperature_2m_max);
     let p_unit = escape_csv(&units.precipitation_sum);
     let w_unit = escape_csv(&units.wind_speed_10m_max);
 
-    for day in daily.days() {
-        let description = weather_description(day.weather_code);
-        out.push_str(&format!(
+    let rows: String = daily.days().map(|day| {
+        format!(
             "{loc},{date},{code},{desc},{t_max},{t_min},{t_unit},{precip},{p_unit},{wind},{w_unit}\n",
             date = day.date,
             code = day.weather_code,
-            desc = escape_csv(description),
+            desc = escape_csv(weather_description(day.weather_code)),
             t_max = day.temperature_2m_max,
             t_min = day.temperature_2m_min,
             precip = day.precipitation_sum,
             wind = day.wind_speed_10m_max,
-        ));
-    }
+        )
+    }).collect();
 
-    out
+    format!(
+        "location,date,weather_code,description,\
+         temperature_max,temperature_min,temperature_unit,\
+         precipitation,precipitation_unit,wind_speed_max,wind_speed_unit\n\
+         {rows}"
+    )
 }
 
 /// Format hourly marine conditions as a CSV string.
@@ -73,29 +70,26 @@ pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> Strin
 pub fn format_marine_csv(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
-
-    let mut out = String::new();
-    // Header row
-    out.push_str(
-        "location,time,wave_height,wave_height_unit,wave_period,wave_period_unit,wave_direction,wave_direction_unit\n",
-    );
-
     let loc = escape_csv(location);
     let ht_unit = escape_csv(&units.wave_height);
     let per_unit = escape_csv(&units.wave_period);
     let dir_unit = escape_csv(&units.wave_direction);
 
-    for hour in hourly.hours() {
-        out.push_str(&format!(
+    let rows: String = hourly.hours().map(|hour| {
+        format!(
             "{loc},{time},{height},{ht_unit},{period},{per_unit},{direction},{dir_unit}\n",
             time = hour.time,
             height = hour.wave_height,
             period = hour.wave_period,
             direction = hour.wave_direction,
-        ));
-    }
+        )
+    }).collect();
 
-    out
+    format!(
+        "location,time,wave_height,wave_height_unit,\
+         wave_period,wave_period_unit,wave_direction,wave_direction_unit\n\
+         {rows}"
+    )
 }
 
 /// Format current air quality as a CSV string.
