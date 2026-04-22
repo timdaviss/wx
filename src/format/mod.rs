@@ -56,8 +56,10 @@ pub fn render_air(location: &str, air: &AirQualityResponse, format: &OutputForma
 mod tests {
     use super::*;
     use crate::types::{
+        AirQualityCurrent, AirQualityResponse, AirQualityUnits,
         CurrentWeather, CurrentWeatherResponse, CurrentWeatherUnits,
         DailyWeather, DailyWeatherUnits, ForecastResponse,
+        MarineHourly, MarineHourlyUnits, MarineResponse,
     };
 
     fn sample_current() -> CurrentWeatherResponse {
@@ -153,6 +155,100 @@ mod tests {
     #[test]
     fn test_render_forecast_table_has_separator() {
         let out = table::format_forecast_table("London", &sample_forecast());
+        assert!(out.contains('─'));
+    }
+
+    fn sample_marine() -> MarineResponse {
+        MarineResponse {
+            hourly: MarineHourly {
+                time: vec!["2026-04-18T00:00".to_string(), "2026-04-18T01:00".to_string()],
+                wave_height: vec![1.2, 1.1],
+                wave_period: vec![6.5, 6.3],
+                wave_direction: vec![240.0, 238.0],
+            },
+            hourly_units: MarineHourlyUnits {
+                wave_height: "m".to_string(),
+                wave_period: "s".to_string(),
+                wave_direction: "°".to_string(),
+            },
+        }
+    }
+
+    fn sample_air() -> AirQualityResponse {
+        AirQualityResponse {
+            current: AirQualityCurrent {
+                time: "2026-04-18T18:00".to_string(),
+                pm2_5: 8.2,
+                pm10: 14.7,
+                us_aqi: 35,
+                european_aqi: 22,
+            },
+            current_units: AirQualityUnits {
+                pm2_5: "μg/m³".to_string(),
+                pm10: "μg/m³".to_string(),
+                us_aqi: "USAQI".to_string(),
+                european_aqi: "EAQI".to_string(),
+            },
+        }
+    }
+
+    // render_marine smoke tests — verify the correct formatter is selected
+    // by checking for a format-specific marker in the output string.
+
+    #[test]
+    fn test_render_marine_text_contains_location() {
+        let out = text::format_marine("London", &sample_marine());
+        assert!(out.contains("London"));
+        assert!(!out.starts_with('{'));
+    }
+
+    #[test]
+    fn test_render_marine_json_produces_json() {
+        let out = json::format_marine_json("London", &sample_marine()).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(parsed["hours"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_render_marine_csv_has_header() {
+        let out = csv::format_marine_csv("London", &sample_marine());
+        let first = out.lines().next().unwrap();
+        assert!(first.contains("wave_height"));
+    }
+
+    #[test]
+    fn test_render_marine_table_has_separator() {
+        let out = table::format_marine_table("London", &sample_marine());
+        assert!(out.contains('─'));
+    }
+
+    // render_air smoke tests — verify the correct formatter is selected
+    // by checking for a format-specific marker in the output string.
+
+    #[test]
+    fn test_render_air_text_contains_location() {
+        let out = text::format_air("London", &sample_air());
+        assert!(out.contains("London"));
+        assert!(!out.starts_with('{'));
+    }
+
+    #[test]
+    fn test_render_air_json_produces_json() {
+        let out = json::format_air_json("London", &sample_air()).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(parsed["location"].as_str().unwrap(), "London");
+    }
+
+    #[test]
+    fn test_render_air_csv_has_header() {
+        let out = csv::format_air_csv("London", &sample_air());
+        let first = out.lines().next().unwrap();
+        assert!(first.contains("pm2_5"));
+    }
+
+    #[test]
+    fn test_render_air_table_has_separator() {
+        let out = table::format_air_table("London", &sample_air());
         assert!(out.contains('─'));
     }
 }
