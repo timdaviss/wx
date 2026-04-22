@@ -439,6 +439,54 @@ mod tests {
     }
 
     #[test]
+    fn test_marine_metric_table_output_has_content() {
+        // Verify that format_marine_table produces the expected location, column
+        // headers (Time, Wave Ht, Period, Direction), all three timestamps, all
+        // wave height values (1.2, 1.1, 1.0), the metric unit string (m), and a
+        // separator line when built from the metric fixture — closing the gap
+        // where the marine metric table output path had only a smoke test.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::table::format_marine_table(&display_name, &marine);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains('─'), "table output should contain separator");
+        assert!(output.contains("Time"), "table output should contain 'Time' header");
+        assert!(output.contains("Wave Ht"), "table output should contain 'Wave Ht' header");
+        assert!(output.contains("Period"), "table output should contain 'Period' header");
+        assert!(output.contains("Direction"), "table output should contain 'Direction' header");
+        assert!(
+            output.contains("2026-04-18T00:00"),
+            "table output should contain first timestamp"
+        );
+        assert!(
+            output.contains("2026-04-18T01:00"),
+            "table output should contain second timestamp"
+        );
+        assert!(
+            output.contains("2026-04-18T02:00"),
+            "table output should contain third timestamp"
+        );
+        assert!(output.contains("1.2"), "table output should contain first wave height 1.2 m");
+        assert!(output.contains("1.1"), "table output should contain second wave height 1.1 m");
+        assert!(output.contains("1.0"), "table output should contain third wave height 1.0 m");
+        assert!(
+            output.contains(" m"),
+            "table output should contain m as wave height unit"
+        );
+        assert!(
+            output.contains(" s"),
+            "table output should contain s as wave period unit"
+        );
+        assert!(output.contains("6.5"), "table output should contain first wave period 6.5 s");
+        assert!(output.contains("240"), "table output should contain first wave direction 240");
+    }
+
+    #[test]
     fn test_marine_imperial_table_output_contains_ft_unit() {
         // Verify that format_marine_table produces the correct unit string (ft)
         // and wave height value when the underlying data comes from the imperial
