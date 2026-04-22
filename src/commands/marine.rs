@@ -195,6 +195,33 @@ mod tests {
     }
 
     #[test]
+    fn test_marine_london_imperial_run_succeeds() {
+        // Verify that run() with Units::Imperial completes successfully for all
+        // four output formats — closing the gap where the marine command's
+        // run() was only smoke-tested with imperial units for the text format
+        // and never exercised the full pipeline (geocode → fetch_marine with
+        // imperial params → render) for json, csv, and table.
+        for format in [
+            OutputFormat::Text,
+            OutputFormat::Json,
+            OutputFormat::Csv,
+            OutputFormat::Table,
+        ] {
+            let mock = mock_with_london_imperial();
+            let args = MarineArgs {
+                location: "london".to_string(),
+                format,
+                units: Units::Imperial,
+            };
+            let result = run(&mock, &args);
+            assert!(
+                result.is_ok(),
+                "marine run() with imperial units failed: {result:?}"
+            );
+        }
+    }
+
+    #[test]
     fn test_fetch_marine_london_imperial() {
         let mock = mock_with_london_imperial();
         let result = fetch_marine(&mock, 51.5085, -0.1257, &Units::Imperial);
