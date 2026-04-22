@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use crate::cli::{NowArgs, OutputFormat, Units};
+use crate::cli::{NowArgs, Units};
 use crate::client::HttpClient;
 use crate::format;
 use crate::geocode::geocode;
@@ -28,31 +28,14 @@ pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let weather = fetch_current(client, lat, lon, &args.units)?;
 
-    match args.format {
-        OutputFormat::Text => {
-            let output = format::text::format_current(&display_name, &weather);
-            print!("{output}");
-        }
-        OutputFormat::Json => {
-            let output = format::json::format_current_json(&display_name, &weather);
-            println!("{output}");
-        }
-        OutputFormat::Csv => {
-            let output = format::csv::format_current_csv(&display_name, &weather);
-            print!("{output}");
-        }
-        OutputFormat::Table => {
-            let output = format::table::format_current_table(&display_name, &weather);
-            print!("{output}");
-        }
-    }
-
+    format::render_current(&display_name, &weather, &args.format);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::OutputFormat;
     use crate::client::MockHttpClient;
 
     fn mock_with_london() -> MockHttpClient {

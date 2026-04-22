@@ -1,6 +1,6 @@
 use anyhow::{bail, Result};
 
-use crate::cli::{HistoryArgs, OutputFormat, Units};
+use crate::cli::{HistoryArgs, Units};
 use crate::client::HttpClient;
 use crate::format;
 use crate::geocode::geocode;
@@ -63,31 +63,14 @@ pub fn run(client: &dyn HttpClient, args: &HistoryArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let history = fetch_history(client, lat, lon, &args.start, &args.end, &args.units)?;
 
-    match args.format {
-        OutputFormat::Text => {
-            let output = format::text::format_forecast(&display_name, &history);
-            print!("{output}");
-        }
-        OutputFormat::Json => {
-            let output = format::json::format_forecast_json(&display_name, &history);
-            println!("{output}");
-        }
-        OutputFormat::Csv => {
-            let output = format::csv::format_forecast_csv(&display_name, &history);
-            print!("{output}");
-        }
-        OutputFormat::Table => {
-            let output = format::table::format_forecast_table(&display_name, &history);
-            print!("{output}");
-        }
-    }
-
+    format::render_forecast(&display_name, &history, &args.format);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::OutputFormat;
     use crate::client::MockHttpClient;
 
     fn mock_with_london() -> MockHttpClient {
