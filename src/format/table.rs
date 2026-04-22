@@ -57,26 +57,37 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
     )
 }
 
+/// A pre-rendered table column: header text, cell strings, and computed width.
+///
+/// Produced by [`rendered_col`] and consumed by [`render_data_table`].
+/// Using a named struct avoids having to destructure and re-assemble the
+/// `(cells, width)` pair that `rendered_col` returns.
+struct Column {
+    header: String,
+    cells: Vec<String>,
+    width: usize,
+}
+
 /// Render a titled columnar table from pre-rendered columns.
 ///
-/// `title` is printed as the first line.  `columns` is a slice of
-/// `(header, cells, width)` triples as returned by [`rendered_col`].
-/// Columns are separated by two spaces; the last column is never
-/// right-padded.  Returns the complete table as a `String`.
-fn render_data_table(title: &str, columns: &[(&str, Vec<String>, usize)]) -> String {
+/// `title` is printed as the first line.  `columns` is a slice of [`Column`]
+/// values as returned by [`rendered_col`].  Columns are separated by two
+/// spaces; the last column is never right-padded.  Returns the complete table
+/// as a `String`.
+fn render_data_table(title: &str, columns: &[Column]) -> String {
     let n = columns.len();
     // separator_total = sum of all widths + 2 chars gap between each pair of columns
-    let separator_total: usize = columns.iter().map(|(_, _, w)| w).sum::<usize>()
+    let separator_total: usize = columns.iter().map(|c| c.width).sum::<usize>()
         + if n > 1 { 2 * (n - 1) } else { 0 };
 
-    let row_count = columns.first().map_or(0, |(_, cells, _)| cells.len());
+    let row_count = columns.first().map_or(0, |c| c.cells.len());
 
     let mut out = format!("{title}\n");
 
     // Header row — all columns padded to their width
-    for (i, (header, _, w)) in columns.iter().enumerate() {
+    for (i, col) in columns.iter().enumerate() {
         if i > 0 { out.push_str("  "); }
-        out.push_str(&format!("{:<w$}", header));
+        out.push_str(&format!("{:<w$}", col.header, w = col.width));
     }
     out.push('\n');
 
@@ -86,12 +97,12 @@ fn render_data_table(title: &str, columns: &[(&str, Vec<String>, usize)]) -> Str
 
     // Data rows — all columns padded except the last
     for row in 0..row_count {
-        for (i, (_, cells, w)) in columns.iter().enumerate() {
+        for (i, col) in columns.iter().enumerate() {
             if i > 0 { out.push_str("  "); }
             if i < n - 1 {
-                out.push_str(&format!("{:<w$}", cells[row]));
+                out.push_str(&format!("{:<w$}", col.cells[row], w = col.width));
             } else {
-                out.push_str(&cells[row]);
+                out.push_str(&col.cells[row]);
             }
         }
         out.push('\n');
@@ -118,25 +129,18 @@ fn render_data_table(title: &str, columns: &[(&str, Vec<String>, usize)]) -> Str
 pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    let (dates, w_date) = rendered_col("Date", daily.time.to_vec());
-    let (descriptions, w_desc) = rendered_col("Description",
-        daily.weather_code.iter().map(|&c| weather_description(c).to_string()).collect());
-    let (highs, w_high) = rendered_col("High",
-        daily.temperature_2m_max.iter().map(|t| format!("{t} {}", units.temperature_2m_max)).collect());
-    let (lows, w_low) = rendered_col("Low",
-        daily.temperature_2m_min.iter().map(|t| format!("{t} {}", units.temperature_2m_min)).collect());
-    let (precips, w_precip) = rendered_col("Precip",
-        daily.precipitation_sum.iter().map(|p| format!("{p} {}", units.precipitation_sum)).collect());
-    let (winds, w_wind) = rendered_col("Wind",
-        daily.wind_speed_10m_max.iter().map(|w| format!("{w} {}", units.wind_speed_10m_max)).collect());
-
     render_data_table(location, &[
-        ("Date", dates, w_date),
-        ("Description", descriptions, w_desc),
-        ("High", highs, w_high),
-        ("Low", lows, w_low),
-        ("Precip", precips, w_precip),
-        ("Wind", winds, w_wind),
+        rendered_col("Date", daily.time.to_vec()),
+        rendered_col("Description",
+            daily.weather_code.iter().map(|&c| weather_description(c).to_string()).collect()),
+        rendered_col("High",
+            daily.temperature_2m_max.iter().map(|t| format!("{t} {}", units.temperature_2m_max)).collect()),
+        rendered_col("Low",
+            daily.temperature_2m_min.iter().map(|t| format!("{t} {}", units.temperature_2m_min)).collect()),
+        rendered_col("Precip",
+            daily.precipitation_sum.iter().map(|p| format!("{p} {}", units.precipitation_sum)).collect()),
+        rendered_col("Wind",
+            daily.wind_speed_10m_max.iter().map(|w| format!("{w} {}", units.wind_speed_10m_max)).collect()),
     ])
 }
 
@@ -156,19 +160,14 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
 pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
-    let (times, w_time) = rendered_col("Time", hourly.time.to_vec());
-    let (heights, w_height) = rendered_col("Wave Ht",
-        hourly.wave_height.iter().map(|h| format!("{h:.1} {}", units.wave_height)).collect());
-    let (periods, w_period) = rendered_col("Period",
-        hourly.wave_period.iter().map(|p| format!("{p:.1} {}", units.wave_period)).collect());
-    let (directions, w_direction) = rendered_col("Direction",
-        hourly.wave_direction.iter().map(|d| format!("{:.0} {}", d, units.wave_direction)).collect());
-
     render_data_table(&format!("Marine Conditions — {location}"), &[
-        ("Time", times, w_time),
-        ("Wave Ht", heights, w_height),
-        ("Period", periods, w_period),
-        ("Direction", directions, w_direction),
+        rendered_col("Time", hourly.time.to_vec()),
+        rendered_col("Wave Ht",
+            hourly.wave_height.iter().map(|h| format!("{h:.1} {}", units.wave_height)).collect()),
+        rendered_col("Period",
+            hourly.wave_period.iter().map(|p| format!("{p:.1} {}", units.wave_period)).collect()),
+        rendered_col("Direction",
+            hourly.wave_direction.iter().map(|d| format!("{:.0} {}", d, units.wave_direction)).collect()),
     ])
 }
 
@@ -215,12 +214,12 @@ fn column_width(header: &str, data: impl Iterator<Item = usize>) -> usize {
 
 /// Pre-render a column and compute its display width in one step.
 ///
-/// Returns the rendered cell values together with the column width
-/// `max(header.len(), max(cell.len()))`.  Callers no longer need a
-/// separate `column_width` call for each owned-`String` column.
-fn rendered_col(header: &str, values: Vec<String>) -> (Vec<String>, usize) {
-    let w = column_width(header, values.iter().map(|s| s.len()));
-    (values, w)
+/// Returns a [`Column`] containing the cell values and the column width
+/// `max(header.len(), max(cell.len()))`.  Pass the result directly into the
+/// `columns` slice of [`render_data_table`] — no destructuring required.
+fn rendered_col(header: &str, values: Vec<String>) -> Column {
+    let width = column_width(header, values.iter().map(|s| s.len()));
+    Column { header: header.to_string(), cells: values, width }
 }
 
 #[cfg(test)]
@@ -709,36 +708,35 @@ mod tests {
     #[test]
     fn test_rendered_col_returns_values_and_header_width_when_data_is_shorter() {
         let values = vec!["a".to_string(), "bb".to_string()];
-        let (out, w) = rendered_col("LongHeader", values.clone());
-        assert_eq!(out, values);
-        assert_eq!(w, "LongHeader".len());
+        let col = rendered_col("LongHeader", values.clone());
+        assert_eq!(col.cells, values);
+        assert_eq!(col.width, "LongHeader".len());
+        assert_eq!(col.header, "LongHeader");
     }
 
     #[test]
     fn test_rendered_col_returns_data_width_when_data_is_longer() {
         let long = "a_very_long_value".to_string();
         let expected_len = long.len();
-        let (out, w) = rendered_col("Hi", vec![long.clone()]);
-        assert_eq!(out, vec![long]);
-        assert_eq!(w, expected_len);
+        let col = rendered_col("Hi", vec![long.clone()]);
+        assert_eq!(col.cells, vec![long]);
+        assert_eq!(col.width, expected_len);
     }
 
     #[test]
     fn test_rendered_col_empty_values_uses_header_width() {
-        let (out, w) = rendered_col("Date", vec![]);
-        assert!(out.is_empty());
-        assert_eq!(w, "Date".len());
+        let col = rendered_col("Date", vec![]);
+        assert!(col.cells.is_empty());
+        assert_eq!(col.width, "Date".len());
     }
 
     // ── render_data_table helper ──────────────────────────────────────────────
 
     #[test]
     fn test_render_data_table_title_is_first_line() {
-        let col_a = vec!["r1".to_string()];
-        let col_b = vec!["val".to_string()];
         let out = render_data_table("My Title", &[
-            ("A", col_a, 2),
-            ("B", col_b, 3),
+            rendered_col("A", vec!["r1".to_string()]),
+            rendered_col("B", vec!["val".to_string()]),
         ]);
         assert!(out.starts_with("My Title\n"), "first line should be the title");
     }
@@ -747,11 +745,9 @@ mod tests {
     fn test_render_data_table_header_and_separator_same_width() {
         // The header row must have the same character width as the separator so
         // the table looks square regardless of data values.
-        let col_a = vec!["short".to_string()];
-        let col_b = vec!["a_longer_value".to_string()];
         let out = render_data_table("Title", &[
-            ("A", col_a, 5),
-            ("B", col_b, 14),
+            rendered_col("A", vec!["short".to_string()]),
+            rendered_col("B", vec!["a_longer_value".to_string()]),
         ]);
         let lines: Vec<&str> = out.lines().collect();
         // lines[0] = title, lines[1] = header, lines[2] = separator
@@ -766,11 +762,13 @@ mod tests {
     #[test]
     fn test_render_data_table_last_column_not_padded() {
         // The last column cell should not be followed by trailing spaces.
-        let col_a = vec!["abc".to_string()];
-        let col_b = vec!["x".to_string()]; // shorter than header "LongHeader"
+        // "LongHeader" is wider than the single cell value "x", so the last
+        // column width is driven by the header.  The data row must end with
+        // "x" — not with trailing spaces — because the last column is never
+        // right-padded.
         let out = render_data_table("Title", &[
-            ("A", col_a, 3),
-            ("LongHeader", col_b, 10),
+            rendered_col("A", vec!["abc".to_string()]),
+            rendered_col("LongHeader", vec!["x".to_string()]),
         ]);
         let lines: Vec<&str> = out.lines().collect();
         // lines[3] is the data row; it must end with the cell value, not spaces
@@ -784,9 +782,8 @@ mod tests {
     #[test]
     fn test_render_data_table_line_count() {
         // title + header + separator + N data rows
-        let cells: Vec<String> = vec!["v1".to_string(), "v2".to_string()];
         let out = render_data_table("Title", &[
-            ("Col", cells, 3),
+            rendered_col("Col", vec!["v1".to_string(), "v2".to_string()]),
         ]);
         assert_eq!(out.lines().count(), 5, "expected title + header + separator + 2 data rows");
     }
