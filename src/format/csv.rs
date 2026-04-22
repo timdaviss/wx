@@ -428,6 +428,52 @@ mod tests {
         assert!(output.contains("2026-04-18"), "should contain date from fixture");
     }
 
+    #[test]
+    fn test_format_forecast_csv_imperial_from_fixture() {
+        // Verify that format_forecast_csv emits °F as the temperature unit,
+        // mp/h as the wind speed unit, inch as the precipitation unit, and the
+        // correct imperial values (63.3 °F max, 48.6 °F min, 0.17 inch,
+        // 15.1 mp/h) when built from the imperial fixture — closing the gap
+        // where format_forecast_csv was tested against the metric fixture but
+        // had no corresponding fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json")
+            .expect("fixture forecast_london_imperial.json");
+        let forecast: ForecastResponse = serde_json::from_str(&body).unwrap();
+        let output = format_forecast_csv("London", &forecast);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 day rows
+        assert_eq!(lines.len(), 4, "expected header + 3 day rows");
+        // temperature unit
+        assert!(output.contains("\u{b0}F"), "temperature unit should be °F");
+        // wind speed unit
+        assert!(output.contains("mp/h"), "wind speed unit should be mp/h");
+        // precipitation unit
+        assert!(output.contains("inch"), "precipitation unit should be inch");
+        // correct imperial values
+        assert!(output.contains("63.3"), "should contain max temp 63.3 °F from fixture");
+        assert!(output.contains("48.6"), "should contain min temp 48.6 °F from fixture");
+        assert!(output.contains("0.17"), "should contain precipitation 0.17 inch from fixture");
+        assert!(output.contains("15.1"), "should contain wind speed 15.1 mp/h from fixture");
+        // all three dates
+        assert!(output.contains("2026-04-18"), "should contain first date from fixture");
+        assert!(output.contains("2026-04-19"), "should contain second date from fixture");
+        assert!(output.contains("2026-04-20"), "should contain third date from fixture");
+        // all three weather descriptions
+        assert!(output.contains("Partly cloudy"), "should contain day 1 description");
+        assert!(output.contains("Slight rain"), "should contain day 2 description");
+        assert!(output.contains("Overcast"), "should contain day 3 description");
+        // header and every data row must have the same field count
+        let mut line_iter = lines.iter();
+        let header_count = line_iter.next().unwrap().split(',').count();
+        for line in line_iter {
+            assert_eq!(
+                line.split(',').count(),
+                header_count,
+                "all rows should have the same field count"
+            );
+        }
+    }
+
     // ── format_marine_csv ──────────────────────────────────────────────────
 
     fn sample_marine() -> MarineResponse {
