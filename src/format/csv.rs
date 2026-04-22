@@ -555,6 +555,73 @@ mod tests {
         assert!(output.contains("2026-04-18T00:00"), "should contain timestamp from fixture");
     }
 
+    #[test]
+    fn test_format_marine_csv_imperial_from_fixture() {
+        // Verify that format_marine_csv emits `ft` as the wave height unit,
+        // correct imperial values (3.9, 3.6, 3.3 ft), unchanged wave period
+        // unit (`s`), all three timestamps, and consistent header/data field
+        // counts when built from the imperial marine fixture — closing the gap
+        // where format_marine_csv in the CSV formatter was only tested against
+        // the metric fixture and had no corresponding fixture-backed test for
+        // imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/marine_london_imperial.json")
+            .expect("fixture marine_london_imperial.json");
+        let marine: MarineResponse = serde_json::from_str(&body).unwrap();
+        // Use a comma-free location name for field-count assertions so a naive
+        // split(',') gives the same count in the header and in each data row.
+        let output = format_marine_csv("London", &marine);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 hour rows
+        assert_eq!(lines.len(), 4, "expected header + 3 hour rows from imperial fixture");
+        // wave height unit must be ft, not m
+        assert!(
+            output.contains(",ft,"),
+            "CSV output should contain ft as wave height unit in imperial mode"
+        );
+        // all three imperial wave height values
+        assert!(
+            lines[1].contains("3.9"),
+            "first data row should contain wave height 3.9 ft"
+        );
+        assert!(
+            lines[2].contains("3.6"),
+            "second data row should contain wave height 3.6 ft"
+        );
+        assert!(
+            lines[3].contains("3.3"),
+            "third data row should contain wave height 3.3 ft"
+        );
+        // wave period unit is unchanged between unit systems
+        assert!(
+            output.contains(",s,"),
+            "CSV output should contain s as wave period unit"
+        );
+        // all three timestamps
+        assert!(
+            lines[1].contains("2026-04-18T00:00"),
+            "first data row should contain the first timestamp"
+        );
+        assert!(
+            lines[2].contains("2026-04-18T01:00"),
+            "second data row should contain the second timestamp"
+        );
+        assert!(
+            lines[3].contains("2026-04-18T02:00"),
+            "third data row should contain the third timestamp"
+        );
+        // header and every data row must have the same field count
+        // (location has no commas so split(',') gives a consistent count)
+        let header_count = lines[0].split(',').count();
+        for (i, line) in lines[1..].iter().enumerate() {
+            assert_eq!(
+                line.split(',').count(),
+                header_count,
+                "data row {} should have the same field count as the header",
+                i + 1
+            );
+        }
+    }
+
     // ── format_air_csv ─────────────────────────────────────────────────────────
 
     fn sample_air() -> crate::types::AirQualityResponse {
