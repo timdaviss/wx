@@ -63,6 +63,30 @@ pub enum OutputFormat {
 pub enum Units {
     /// SI/metric units: °C, km/h, mm (default)
     Metric,
-    /// Imperial units: °F, mp/h, inch
+    /// Imperial units: °F, mph, inch
     Imperial,
+}
+
+impl Units {
+    /// Return the Open-Meteo query-string fragment for the chosen unit system.
+    ///
+    /// Returns an empty string for [`Units::Metric`] (the API default), or
+    /// the full parameter string for [`Units::Imperial`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wx::cli::Units;
+    ///
+    /// assert_eq!(Units::Metric.as_query_params(), "");
+    /// assert!(Units::Imperial.as_query_params().contains("fahrenheit"));
+    /// ```
+    pub fn as_query_params(&self) -> &'static str {
+        match self {
+            Units::Metric => "",
+            Units::Imperial => {
+                "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
+            }
+        }
+    }
 }

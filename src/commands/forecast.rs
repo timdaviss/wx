@@ -6,19 +6,6 @@ use crate::format;
 use crate::geocode::geocode;
 use crate::types::ForecastResponse;
 
-/// Build the unit-related query-string fragment for the Open-Meteo API.
-///
-/// Returns an empty string for metric (the API default), or the appropriate
-/// parameter string for imperial.
-fn unit_query_params(units: &Units) -> &'static str {
-    match units {
-        Units::Metric => "",
-        Units::Imperial => {
-            "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
-        }
-    }
-}
-
 /// Fetch daily forecast for the given coordinates.
 ///
 /// Requests `days` days of data with temperature, weather code,
@@ -30,7 +17,7 @@ fn fetch_forecast(
     days: u8,
     units: &Units,
 ) -> Result<ForecastResponse> {
-    let unit_params = unit_query_params(units);
+    let unit_params = units.as_query_params();
     let url = format!(
         "https://api.open-meteo.com/v1/forecast\
          ?latitude={lat}&longitude={lon}\
@@ -325,10 +312,10 @@ mod tests {
 
     #[test]
     fn test_forecast_metric_url_omits_unit_params() {
-        // Directly verify the helper returns empty string for metric.
-        assert_eq!(unit_query_params(&Units::Metric), "");
+        // Directly verify the Units helper returns the correct query-string fragments.
+        assert_eq!(Units::Metric.as_query_params(), "");
         assert!(
-            unit_query_params(&Units::Imperial).contains("fahrenheit"),
+            Units::Imperial.as_query_params().contains("fahrenheit"),
             "imperial params should mention fahrenheit"
         );
     }

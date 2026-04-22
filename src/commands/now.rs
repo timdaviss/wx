@@ -13,7 +13,7 @@ fn fetch_current(
     lon: f64,
     units: &Units,
 ) -> Result<CurrentWeatherResponse> {
-    let unit_params = unit_query_params(units);
+    let unit_params = units.as_query_params();
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
          &current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m{unit_params}"
@@ -21,19 +21,6 @@ fn fetch_current(
     let body = client.get(&url)?;
     let weather: CurrentWeatherResponse = serde_json::from_str(&body)?;
     Ok(weather)
-}
-
-/// Build the unit-related query-string fragment for the Open-Meteo API.
-///
-/// Returns an empty string for metric (the API default), or the appropriate
-/// parameter string for imperial.
-fn unit_query_params(units: &Units) -> &'static str {
-    match units {
-        Units::Metric => "",
-        Units::Imperial => {
-            "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
-        }
-    }
 }
 
 /// Run the `wx now` command.
@@ -312,13 +299,10 @@ mod tests {
 
     #[test]
     fn test_now_metric_url_omits_unit_params() {
-        // Verify that metric (default) does NOT append unit parameters.
-        // We register only an "api.open-meteo.com/v1/forecast" pattern;
-        // if the code appended unit params the mock would still match, so we
-        // additionally verify the helper directly.
-        assert_eq!(unit_query_params(&Units::Metric), "");
+        // Verify the Units helper returns the correct query-string fragments.
+        assert_eq!(Units::Metric.as_query_params(), "");
         assert!(
-            unit_query_params(&Units::Imperial).contains("fahrenheit"),
+            Units::Imperial.as_query_params().contains("fahrenheit"),
             "imperial params should mention fahrenheit"
         );
     }
