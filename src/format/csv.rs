@@ -54,15 +54,15 @@ pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> Strin
 
     for day in daily.days() {
         let description = weather_description(day.weather_code);
-        let code = day.weather_code;
-        let t_max = day.temperature_2m_max;
-        let t_min = day.temperature_2m_min;
-        let precip = day.precipitation_sum;
-        let wind = day.wind_speed_10m_max;
-        let date = day.date;
         out.push_str(&format!(
             "{loc},{date},{code},{desc},{t_max},{t_min},{t_unit},{precip},{p_unit},{wind},{w_unit}\n",
+            date = day.date,
+            code = day.weather_code,
             desc = escape_csv(description),
+            t_max = day.temperature_2m_max,
+            t_min = day.temperature_2m_min,
+            precip = day.precipitation_sum,
+            wind = day.wind_speed_10m_max,
         ));
     }
 
@@ -90,12 +90,12 @@ pub fn format_marine_csv(location: &str, marine: &MarineResponse) -> String {
     let dir_unit = escape_csv(&units.wave_direction);
 
     for hour in hourly.hours() {
-        let time = hour.time;
-        let height = hour.wave_height;
-        let period = hour.wave_period;
-        let direction = hour.wave_direction;
         out.push_str(&format!(
             "{loc},{time},{height},{ht_unit},{period},{per_unit},{direction},{dir_unit}\n",
+            time = hour.time,
+            height = hour.wave_height,
+            period = hour.wave_period,
+            direction = hour.wave_direction,
         ));
     }
 
