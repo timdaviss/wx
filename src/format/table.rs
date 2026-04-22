@@ -521,6 +521,87 @@ mod tests {
         assert!(output.contains("2026-04-18"), "should contain date from fixture");
     }
 
+    #[test]
+    fn test_format_forecast_table_imperial_from_fixture() {
+        // Verify that format_forecast_table emits the correct imperial unit
+        // strings (°F, mp/h, inch), correct values (63.3°F max, 48.6°F min,
+        // 0.17 inch, 15.1 mp/h), all three dates, and all three weather
+        // descriptions when built from the imperial forecast fixture — closing
+        // the gap where format_forecast_table was tested against the metric
+        // fixture but had no corresponding fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json")
+            .expect("fixture forecast_london_imperial.json");
+        let forecast: ForecastResponse = serde_json::from_str(&body).unwrap();
+        let output = format_forecast_table("London, England, United Kingdom", &forecast);
+
+        assert!(
+            output.contains("London"),
+            "table output should contain location from imperial fixture"
+        );
+        assert!(
+            output.contains("\u{b0}F"),
+            "table output should contain °F as temperature unit from imperial fixture"
+        );
+        assert!(
+            output.contains("mp/h"),
+            "table output should contain mp/h as wind speed unit from imperial fixture"
+        );
+        assert!(
+            output.contains("inch"),
+            "table output should contain inch as precipitation unit from imperial fixture"
+        );
+        assert!(
+            output.contains("63.3"),
+            "table output should contain 63.3 as max temperature for day 1"
+        );
+        assert!(
+            output.contains("48.6"),
+            "table output should contain 48.6 as min temperature for day 1"
+        );
+        assert!(
+            output.contains("0.17"),
+            "table output should contain 0.17 inch precipitation for day 2"
+        );
+        assert!(
+            output.contains("15.1"),
+            "table output should contain 15.1 mp/h wind for day 2"
+        );
+        assert!(
+            output.contains("2026-04-18"),
+            "table output should contain first date from imperial fixture"
+        );
+        assert!(
+            output.contains("2026-04-19"),
+            "table output should contain second date from imperial fixture"
+        );
+        assert!(
+            output.contains("2026-04-20"),
+            "table output should contain third date from imperial fixture"
+        );
+        assert!(
+            output.contains("Partly cloudy"),
+            "table output should contain Partly cloudy description for weather code 2"
+        );
+        assert!(
+            output.contains("Slight rain"),
+            "table output should contain Slight rain description for weather code 61"
+        );
+        assert!(
+            output.contains("Overcast"),
+            "table output should contain Overcast description for weather code 3"
+        );
+        // header + separator should be the same width
+        let lines: Vec<&str> = output.lines().collect();
+        // lines[0] = location, lines[1] = header, lines[2] = separator
+        let header_len = lines[1].chars().count();
+        let separator_len = lines[2].chars().count();
+        assert_eq!(
+            header_len, separator_len,
+            "header and separator must be the same width for imperial forecast table; \
+             header={header_len}, separator={separator_len}"
+        );
+    }
+
     // ── format_marine_table ────────────────────────────────────────────────────
 
     fn sample_marine() -> MarineResponse {
