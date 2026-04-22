@@ -44,4 +44,6 @@ pub struct ForecastArgs {
 pub enum OutputFormat {
     Text,
     Json,
+    /// Comma-separated values, one row per result
+    Csv,
 }

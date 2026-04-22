@@ -31,6 +31,10 @@ pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
             let output = format::json::format_current_json(&display_name, &weather);
             println!("{output}");
         }
+        OutputFormat::Csv => {
+            let output = format::csv::format_current_csv(&display_name, &weather);
+            print!("{output}");
+        }
     }
 
     Ok(())
@@ -165,6 +169,34 @@ mod tests {
         assert_eq!(weather.current.time, "2026-04-18T18:00");
         assert_eq!(weather.current_units.temperature_2m, "\u{b0}C");
         assert_eq!(weather.current_units.wind_speed_10m, "km/h");
+    }
+
+    #[test]
+    fn test_now_london_csv_succeeds() {
+        let mock = mock_with_london();
+        let args = NowArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Csv,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "CSV format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_now_london_csv_output_is_valid_csv() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body = std::fs::read_to_string("tests/fixtures/now_london.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::csv::format_current_csv(&display_name, &weather);
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 2, "expected header + 1 data row");
+        assert!(lines[0].contains("location"), "header should contain 'location'");
+        assert!(lines[1].contains("15.8"), "data row should contain temperature");
     }
 
     #[test]
