@@ -219,6 +219,53 @@ mod tests {
     }
 
     #[test]
+    fn test_air_csv_output_has_content() {
+        // Verify that format_air_csv emits correct PM2.5 (8.2), PM10 (14.7),
+        // US AQI (35), AQI category ("Good"), and European AQI (22) values in
+        // the data row when built from the air fixture — closing the gap where
+        // the air CSV output path was only tested for header field names.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
+        let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = crate::format::csv::format_air_csv(&display_name, &air);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 1 data row
+        assert_eq!(lines.len(), 2, "expected header + 1 data row");
+        assert!(lines[0].contains("location"), "header should contain 'location'");
+        assert!(lines[0].contains("pm2_5"), "header should contain 'pm2_5'");
+        assert!(lines[0].contains("us_aqi"), "header should contain 'us_aqi'");
+        assert!(lines[0].contains("european_aqi"), "header should contain 'european_aqi'");
+        assert!(
+            lines[1].contains("8.2"),
+            "data row should contain PM2.5 value 8.2"
+        );
+        assert!(
+            lines[1].contains("14.7"),
+            "data row should contain PM10 value 14.7"
+        );
+        assert!(
+            lines[1].contains("35"),
+            "data row should contain US AQI value 35"
+        );
+        assert!(
+            lines[1].contains("Good"),
+            "data row should contain AQI category 'Good'"
+        );
+        assert!(
+            lines[1].contains("22"),
+            "data row should contain European AQI value 22"
+        );
+        assert!(
+            lines[1].contains("2026-04-18T18:00"),
+            "data row should contain measurement timestamp"
+        );
+    }
+
+    #[test]
     fn test_air_table_output_has_separator() {
         let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
         let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
