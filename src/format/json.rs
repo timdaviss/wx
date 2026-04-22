@@ -2,6 +2,17 @@ use serde_json::json;
 
 use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
+/// Serialize a `serde_json::Value` to a pretty-printed JSON string with a
+/// trailing newline.
+///
+/// Extracted to eliminate the identical three-line pattern that would
+/// otherwise appear in every public formatter function.
+fn to_json_string(value: serde_json::Value) -> serde_json::Result<String> {
+    let mut s = serde_json::to_string_pretty(&value)?;
+    s.push('\n');
+    Ok(s)
+}
+
 /// Format current weather as a JSON string.
 ///
 /// Outputs a JSON object with a `location` field plus the current
@@ -46,9 +57,7 @@ pub fn format_current_json(location: &str, weather: &CurrentWeatherResponse) -> 
         "wind_speed_unit": units.wind_speed_10m,
     });
 
-    let mut s = serde_json::to_string_pretty(&value)?;
-    s.push('\n');
-    Ok(s)
+    to_json_string(value)
 }
 
 /// Format a multi-day forecast as a JSON string.
@@ -88,9 +97,7 @@ pub fn format_forecast_json(location: &str, forecast: &ForecastResponse) -> serd
         "days": days,
     });
 
-    let mut s = serde_json::to_string_pretty(&value)?;
-    s.push('\n');
-    Ok(s)
+    to_json_string(value)
 }
 
 /// Format hourly marine conditions as a JSON string.
@@ -124,9 +131,7 @@ pub fn format_marine_json(location: &str, marine: &MarineResponse) -> serde_json
         "hours": hours,
     });
 
-    let mut s = serde_json::to_string_pretty(&value)?;
-    s.push('\n');
-    Ok(s)
+    to_json_string(value)
 }
 
 /// Format current air quality as a JSON string.
@@ -150,9 +155,7 @@ pub fn format_air_json(location: &str, air: &AirQualityResponse) -> serde_json::
         "european_aqi": current.european_aqi,
     });
 
-    let mut s = serde_json::to_string_pretty(&value)?;
-    s.push('\n');
-    Ok(s)
+    to_json_string(value)
 }
 
 #[cfg(test)]
