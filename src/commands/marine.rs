@@ -392,6 +392,43 @@ mod tests {
     }
 
     #[test]
+    fn test_marine_imperial_csv_output_contains_ft_unit() {
+        // Verify that format_marine_csv produces the correct unit string (ft)
+        // and wave height value when the underlying data comes from the imperial
+        // fixture — closing the gap where marine CSV output was only tested with
+        // metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body =
+            std::fs::read_to_string("tests/fixtures/marine_london_imperial.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::csv::format_marine_csv(&display_name, &marine);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 hour rows
+        assert_eq!(lines.len(), 4, "expected header + 3 hour rows");
+        assert!(
+            lines[0].contains("wave_height_unit"),
+            "CSV header should contain 'wave_height_unit'"
+        );
+        assert!(
+            output.contains("ft"),
+            "CSV output should contain ft as wave height unit in imperial mode"
+        );
+        assert!(
+            lines[1].contains("3.9"),
+            "first data row should contain wave height 3.9 ft"
+        );
+        // Period and direction units are unchanged between unit systems.
+        assert!(
+            output.contains(",s,"),
+            "CSV output should contain s as wave period unit"
+        );
+    }
+
+    #[test]
     fn test_marine_table_output_has_separator() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
