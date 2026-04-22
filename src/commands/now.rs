@@ -372,6 +372,50 @@ mod tests {
     }
 
     #[test]
+    fn test_now_metric_json_output_contains_metric_units() {
+        // Verify that format_current_json produces correct metric field values
+        // and unit strings (°C, km/h, %) when the underlying data comes from
+        // the metric fixture — the symmetric counterpart to
+        // test_now_london_json_output_with_imperial_units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body = std::fs::read_to_string("tests/fixtures/now_london.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::json::format_current_json(&display_name, &weather).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert!(
+            (parsed["temperature"].as_f64().unwrap() - 15.8).abs() < 0.001,
+            "unexpected temperature in metric JSON output"
+        );
+        assert_eq!(
+            parsed["temperature_unit"].as_str().unwrap(),
+            "\u{b0}C",
+            "temperature unit should be °C for metric"
+        );
+        assert_eq!(
+            parsed["wind_speed_unit"].as_str().unwrap(),
+            "km/h",
+            "wind speed unit should be km/h for metric"
+        );
+        assert!(
+            (parsed["wind_speed"].as_f64().unwrap() - 13.7).abs() < 0.001,
+            "unexpected wind speed in metric JSON output"
+        );
+        assert_eq!(
+            parsed["humidity_unit"].as_str().unwrap(),
+            "%",
+            "humidity unit should be % for metric"
+        );
+    }
+
+    #[test]
     fn test_now_imperial_csv_output_contains_imperial_units() {
         // Verify that format_current_csv produces correct field values and
         // unit strings when the underlying data comes from the imperial fixture —
