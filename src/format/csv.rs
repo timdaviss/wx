@@ -40,7 +40,6 @@ pub fn format_current_csv(location: &str, weather: &CurrentWeatherResponse) -> S
 pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    let days = daily.time.len();
 
     let mut out = String::new();
     // Header row
@@ -53,21 +52,18 @@ pub fn format_forecast_csv(location: &str, forecast: &ForecastResponse) -> Strin
     let p_unit = escape_csv(&units.precipitation_sum);
     let w_unit = escape_csv(&units.wind_speed_10m_max);
 
-    for i in 0..days {
-        let description = weather_description(daily.weather_code[i]);
+    let iter = daily.time.iter()
+        .zip(daily.weather_code.iter())
+        .zip(daily.temperature_2m_max.iter())
+        .zip(daily.temperature_2m_min.iter())
+        .zip(daily.precipitation_sum.iter())
+        .zip(daily.wind_speed_10m_max.iter());
+
+    for (((((date, &code), &t_max), &t_min), &precip), &wind) in iter {
+        let description = weather_description(code);
         out.push_str(&format!(
             "{loc},{date},{code},{desc},{t_max},{t_min},{t_unit},{precip},{p_unit},{wind},{w_unit}\n",
-            loc = loc,
-            date = daily.time[i],
-            code = daily.weather_code[i],
             desc = escape_csv(description),
-            t_max = daily.temperature_2m_max[i],
-            t_min = daily.temperature_2m_min[i],
-            t_unit = t_unit,
-            precip = daily.precipitation_sum[i],
-            p_unit = p_unit,
-            wind = daily.wind_speed_10m_max[i],
-            w_unit = w_unit,
         ));
     }
 
@@ -94,17 +90,14 @@ pub fn format_marine_csv(location: &str, marine: &MarineResponse) -> String {
     let per_unit = escape_csv(&units.wave_period);
     let dir_unit = escape_csv(&units.wave_direction);
 
-    for i in 0..hourly.time.len() {
+    let iter = hourly.time.iter()
+        .zip(hourly.wave_height.iter())
+        .zip(hourly.wave_period.iter())
+        .zip(hourly.wave_direction.iter());
+
+    for (((time, &height), &period), &direction) in iter {
         out.push_str(&format!(
             "{loc},{time},{height},{ht_unit},{period},{per_unit},{direction},{dir_unit}\n",
-            loc = loc,
-            time = hourly.time[i],
-            height = hourly.wave_height[i],
-            ht_unit = ht_unit,
-            period = hourly.wave_period[i],
-            per_unit = per_unit,
-            direction = hourly.wave_direction[i],
-            dir_unit = dir_unit,
         ));
     }
 

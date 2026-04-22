@@ -75,8 +75,6 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
 pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    let days = daily.time.len();
-
     // Pre-render every cell value.
     let dates: Vec<&str> = daily.time.iter().map(String::as_str).collect();
     let descriptions: Vec<&str> = daily
@@ -112,9 +110,9 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
     let w_low = column_width("Low", lows.iter().map(|s| s.len()));
     let w_precip = column_width("Precip", precips.iter().map(|s| s.len()));
     // Last column — no right-padding needed.
-    let _w_wind = column_width("Wind", winds.iter().map(|s| s.len()));
+    let w_wind = column_width("Wind", winds.iter().map(|s| s.len()));
 
-    let separator_total = w_date + 2 + w_desc + 2 + w_high + 2 + w_low + 2 + w_precip + 2 + _w_wind;
+    let separator_total = w_date + 2 + w_desc + 2 + w_high + 2 + w_low + 2 + w_precip + 2 + w_wind;
 
     let mut out = format!("{location}\n");
     // Header row
@@ -125,15 +123,15 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
     out.push_str(&"─".repeat(separator_total));
     out.push('\n');
 
-    for i in 0..days {
+    for ((((date, desc), high), low), (precip, wind)) in dates.iter()
+        .zip(descriptions.iter())
+        .zip(highs.iter())
+        .zip(lows.iter())
+        .zip(precips.iter().zip(winds.iter()))
+    {
         out.push_str(&format!(
             "{:<w_date$}  {:<w_desc$}  {:<w_high$}  {:<w_low$}  {:<w_precip$}  {}\n",
-            dates[i],
-            descriptions[i],
-            highs[i],
-            lows[i],
-            precips[i],
-            winds[i],
+            date, desc, high, low, precip, wind,
         ));
     }
 
@@ -156,8 +154,6 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
 pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
-    let count = hourly.time.len();
-
     // Pre-render every cell value.
     let times: Vec<&str> = hourly.time.iter().map(String::as_str).collect();
     let heights: Vec<String> = hourly
@@ -193,10 +189,14 @@ pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     out.push_str(&"\u{2500}".repeat(separator_total));
     out.push('\n');
 
-    for i in 0..count {
+    for (((time, height), period), direction) in times.iter()
+        .zip(heights.iter())
+        .zip(periods.iter())
+        .zip(directions.iter())
+    {
         out.push_str(&format!(
             "{:<w_time$}  {:<w_height$}  {:<w_period$}  {}\n",
-            times[i], heights[i], periods[i], directions[i],
+            time, height, period, direction,
         ));
     }
 
