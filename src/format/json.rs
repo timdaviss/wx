@@ -718,4 +718,81 @@ mod tests {
         assert!((parsed["pm2_5"].as_f64().unwrap() - 8.2).abs() < 0.001);
         assert_eq!(parsed["us_aqi_category"].as_str().unwrap(), "Good");
     }
+
+    #[test]
+    fn test_format_air_json_all_fields_from_fixture() {
+        // Verify that format_air_json produces correct values for every field it
+        // emits when built from the air fixture — closing the gap where
+        // test_air_json_from_fixture only checked location, pm2_5, and
+        // us_aqi_category while leaving time, pm2_5_unit, pm10, pm10_unit,
+        // us_aqi (raw value), and european_aqi unvalidated against real fixture data.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json")
+            .expect("fixture air_london.json");
+        let air: crate::types::AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = format_air_json(&display_name, &air).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        // location field
+        assert_eq!(
+            parsed["location"].as_str().unwrap(),
+            display_name,
+            "location field should match geocoded display name"
+        );
+
+        // time field
+        assert_eq!(
+            parsed["time"].as_str().unwrap(),
+            "2026-04-18T18:00",
+            "time field should match the fixture measurement timestamp"
+        );
+
+        // PM2.5 value and unit
+        assert!(
+            (parsed["pm2_5"].as_f64().unwrap() - 8.2).abs() < 0.001,
+            "pm2_5 field should be 8.2 μg/m³ from fixture, got: {}",
+            parsed["pm2_5"]
+        );
+        assert_eq!(
+            parsed["pm2_5_unit"].as_str().unwrap(),
+            "\u{03bc}g/m\u{00b3}",
+            "pm2_5_unit should be μg/m³"
+        );
+
+        // PM10 value and unit
+        assert!(
+            (parsed["pm10"].as_f64().unwrap() - 14.7).abs() < 0.001,
+            "pm10 field should be 14.7 μg/m³ from fixture, got: {}",
+            parsed["pm10"]
+        );
+        assert_eq!(
+            parsed["pm10_unit"].as_str().unwrap(),
+            "\u{03bc}g/m\u{00b3}",
+            "pm10_unit should be μg/m³"
+        );
+
+        // US AQI: raw integer value and category string
+        assert_eq!(
+            parsed["us_aqi"].as_i64().unwrap(),
+            35,
+            "us_aqi field should be 35 from fixture"
+        );
+        assert_eq!(
+            parsed["us_aqi_category"].as_str().unwrap(),
+            "Good",
+            "us_aqi_category should be Good for AQI 35"
+        );
+
+        // European AQI
+        assert_eq!(
+            parsed["european_aqi"].as_i64().unwrap(),
+            22,
+            "european_aqi field should be 22 from fixture"
+        );
+    }
 }
