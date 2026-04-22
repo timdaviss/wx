@@ -166,3 +166,92 @@ impl Units {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── Units::as_query_params ─────────────────────────────────────────────
+
+    #[test]
+    fn test_metric_query_params_is_empty() {
+        assert_eq!(Units::Metric.as_query_params(), "");
+    }
+
+    #[test]
+    fn test_imperial_query_params_contains_fahrenheit() {
+        assert!(
+            Units::Imperial.as_query_params().contains("fahrenheit"),
+            "imperial params should request fahrenheit temperatures"
+        );
+    }
+
+    #[test]
+    fn test_imperial_query_params_contains_mph() {
+        assert!(
+            Units::Imperial.as_query_params().contains("mph"),
+            "imperial params should request mph wind speed"
+        );
+    }
+
+    #[test]
+    fn test_imperial_query_params_contains_inch() {
+        assert!(
+            Units::Imperial.as_query_params().contains("inch"),
+            "imperial params should request inch precipitation"
+        );
+    }
+
+    #[test]
+    fn test_imperial_query_params_starts_with_ampersand() {
+        // The fragment is appended directly after the last required param, so
+        // it must begin with '&' to form a valid query string.
+        assert!(
+            Units::Imperial.as_query_params().starts_with('&'),
+            "imperial query params fragment must start with '&'"
+        );
+    }
+
+    // ── Units::as_marine_query_params ─────────────────────────────────────
+
+    #[test]
+    fn test_marine_metric_query_params_is_empty() {
+        assert_eq!(Units::Metric.as_marine_query_params(), "");
+    }
+
+    #[test]
+    fn test_marine_imperial_query_params_contains_imperial() {
+        assert!(
+            Units::Imperial.as_marine_query_params().contains("imperial"),
+            "marine imperial params should request imperial length unit"
+        );
+    }
+
+    #[test]
+    fn test_marine_imperial_query_params_starts_with_ampersand() {
+        assert!(
+            Units::Imperial.as_marine_query_params().starts_with('&'),
+            "marine imperial query params fragment must start with '&'"
+        );
+    }
+
+    // ── metric and imperial are distinct ──────────────────────────────────
+
+    #[test]
+    fn test_metric_and_imperial_query_params_differ() {
+        assert_ne!(
+            Units::Metric.as_query_params(),
+            Units::Imperial.as_query_params(),
+            "metric and imperial params must differ"
+        );
+    }
+
+    #[test]
+    fn test_marine_metric_and_imperial_query_params_differ() {
+        assert_ne!(
+            Units::Metric.as_marine_query_params(),
+            Units::Imperial.as_marine_query_params(),
+            "metric and imperial marine params must differ"
+        );
+    }
+}
