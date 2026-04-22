@@ -433,6 +433,72 @@ mod tests {
     }
 
     #[test]
+    fn test_marine_metric_csv_output_has_content() {
+        // Verify that format_marine_csv produces the correct unit string (m),
+        // wave height values (1.2, 1.1, 1.0), timestamps, and row count when
+        // built from the metric fixture — the symmetric counterpart to
+        // test_marine_imperial_csv_output_contains_ft_unit, closing the gap
+        // where the marine metric CSV output path was only tested for header
+        // field names and not actual data values.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::csv::format_marine_csv(&display_name, &marine);
+        let lines: Vec<&str> = output.lines().collect();
+        // header + 3 hour rows
+        assert_eq!(lines.len(), 4, "expected header + 3 hour rows");
+        assert!(
+            lines[0].contains("wave_height_unit"),
+            "CSV header should contain 'wave_height_unit'"
+        );
+        assert!(
+            lines[0].contains("wave_period_unit"),
+            "CSV header should contain 'wave_period_unit'"
+        );
+        assert!(
+            output.contains(",m,"),
+            "CSV output should contain m as wave height unit in metric mode"
+        );
+        assert!(
+            lines[1].contains("1.2"),
+            "first data row should contain wave height 1.2 m"
+        );
+        assert!(
+            lines[2].contains("1.1"),
+            "second data row should contain wave height 1.1 m"
+        );
+        // The CSV formatter uses {} (not {:.1}), so 1.0 is emitted as "1".
+        assert!(
+            lines[3].contains(",1,"),
+            "third data row should contain wave height value 1 (emitted as 1 by the CSV formatter)"
+        );
+        assert!(
+            lines[1].contains("6.5"),
+            "first data row should contain wave period 6.5 s"
+        );
+        assert!(
+            output.contains(",s,"),
+            "CSV output should contain s as wave period unit"
+        );
+        assert!(
+            lines[1].contains("2026-04-18T00:00"),
+            "first data row should contain the first timestamp"
+        );
+        assert!(
+            lines[2].contains("2026-04-18T01:00"),
+            "second data row should contain the second timestamp"
+        );
+        assert!(
+            lines[3].contains("2026-04-18T02:00"),
+            "third data row should contain the third timestamp"
+        );
+    }
+
+    #[test]
     fn test_marine_imperial_csv_output_contains_ft_unit() {
         // Verify that format_marine_csv produces the correct unit string (ft)
         // and wave height value when the underlying data comes from the imperial
