@@ -1,4 +1,4 @@
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
+use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as a CSV string.
 ///
@@ -108,6 +108,35 @@ pub fn format_marine_csv(location: &str, marine: &MarineResponse) -> String {
         ));
     }
 
+    out
+}
+
+/// Format current air quality as a CSV string.
+///
+/// Outputs a header row followed by a single data row with the location,
+/// time, PM2.5, PM10, US AQI, AQI category, and European AQI.
+/// Fields that contain commas are quoted per RFC 4180.
+pub fn format_air_csv(location: &str, air: &AirQualityResponse) -> String {
+    let current = &air.current;
+    let units = &air.current_units;
+    let category = us_aqi_category(current.us_aqi);
+
+    let mut out = String::new();
+    // Header row
+    out.push_str("location,time,pm2_5,pm2_5_unit,pm10,pm10_unit,us_aqi,us_aqi_category,european_aqi\n");
+    // Data row
+    out.push_str(&format!(
+        "{loc},{time},{pm2_5},{pm2_5_unit},{pm10},{pm10_unit},{us_aqi},{category},{european_aqi}\n",
+        loc = escape_csv(location),
+        time = current.time,
+        pm2_5 = current.pm2_5,
+        pm2_5_unit = escape_csv(&units.pm2_5),
+        pm10 = current.pm10,
+        pm10_unit = escape_csv(&units.pm10),
+        us_aqi = current.us_aqi,
+        category = escape_csv(category),
+        european_aqi = current.european_aqi,
+    ));
     out
 }
 
@@ -468,5 +497,83 @@ mod tests {
         assert_eq!(lines.len(), 4, "expected header + 3 hour rows");
         assert!(output.contains("1.2"), "should contain wave height from fixture");
         assert!(output.contains("2026-04-18T00:00"), "should contain timestamp from fixture");
+    }
+
+    // ── format_air_csv ─────────────────────────────────────────────────────────
+
+    fn sample_air() -> crate::types::AirQualityResponse {
+        use crate::types::{AirQualityCurrent, AirQualityResponse, AirQualityUnits};
+        AirQualityResponse {
+            current: AirQualityCurrent {
+                time: "2026-04-18T18:00".to_string(),
+                pm2_5: 8.2,
+                pm10: 14.7,
+                us_aqi: 35,
+                european_aqi: 22,
+            },
+            current_units: AirQualityUnits {
+                pm2_5: "\u{03bc}g/m\u{00b3}".to_string(),
+                pm10: "\u{03bc}g/m\u{00b3}".to_string(),
+                us_aqi: "USAQI".to_string(),
+                european_aqi: "EAQI".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_air_csv_has_header_row() {
+        let output = format_air_csv("London", &sample_air());
+        let first_line = output.lines().next().unwrap();
+        assert!(first_line.contains("location"), "header should contain 'location'");
+        assert!(first_line.contains("pm2_5"), "header should contain 'pm2_5'");
+        assert!(first_line.contains("us_aqi"), "header should contain 'us_aqi'");
+        assert!(first_line.contains("european_aqi"), "header should contain 'european_aqi'");
+    }
+
+    #[test]
+    fn test_air_csv_has_data_row() {
+        let output = format_air_csv("London", &sample_air());
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 2, "expected header + 1 data row");
+    }
+
+    #[test]
+    fn test_air_csv_contains_pm_values() {
+        let output = format_air_csv("London", &sample_air());
+        let data = output.lines().nth(1).unwrap();
+        assert!(data.contains("8.2"), "data row should contain PM2.5");
+        assert!(data.contains("14.7"), "data row should contain PM10");
+    }
+
+    #[test]
+    fn test_air_csv_contains_aqi_and_category() {
+        let output = format_air_csv("London", &sample_air());
+        let data = output.lines().nth(1).unwrap();
+        assert!(data.contains("35"), "data row should contain US AQI");
+        assert!(data.contains("Good"), "data row should contain AQI category");
+        assert!(data.contains("22"), "data row should contain European AQI");
+    }
+
+    #[test]
+    fn test_air_csv_field_count_consistent() {
+        let output = format_air_csv("London", &sample_air());
+        let header_count = output.lines().next().unwrap().split(',').count();
+        let data_count = output.lines().nth(1).unwrap().split(',').count();
+        assert_eq!(
+            header_count, data_count,
+            "header and data rows should have the same number of fields"
+        );
+    }
+
+    #[test]
+    fn test_air_csv_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/air_london.json")
+            .expect("fixture air_london.json");
+        let air: crate::types::AirQualityResponse = serde_json::from_str(&body).unwrap();
+        let output = format_air_csv("London, England, United Kingdom", &air);
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 2, "expected header + 1 data row");
+        assert!(output.contains("8.2"), "should contain PM2.5 from fixture");
+        assert!(output.contains("35"), "should contain US AQI from fixture");
     }
 }

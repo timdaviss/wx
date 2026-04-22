@@ -1,4 +1,4 @@
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
+use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as human-readable text.
 pub fn format_current(location: &str, weather: &CurrentWeatherResponse) -> String {
@@ -79,6 +79,30 @@ pub fn format_marine(location: &str, marine: &MarineResponse) -> String {
         ));
     }
     out
+}
+
+/// Format current air quality as human-readable text.
+///
+/// Outputs the location, timestamp, PM2.5, PM10, US AQI with category,
+/// and European AQI.
+pub fn format_air(location: &str, air: &AirQualityResponse) -> String {
+    let category = us_aqi_category(air.current.us_aqi);
+    format!(
+        "Air Quality — {location} ({})\
+\nPM2.5:        {:.1} {}\
+\nPM10:         {:.1} {}\
+\nUS AQI:       {} ({})\
+\nEuropean AQI: {}\
+\n",
+        air.current.time,
+        air.current.pm2_5,
+        air.current_units.pm2_5,
+        air.current.pm10,
+        air.current_units.pm10,
+        air.current.us_aqi,
+        category,
+        air.current.european_aqi,
+    )
 }
 
 #[cfg(test)]
@@ -282,5 +306,64 @@ mod tests {
         let output = format_marine("London", &marine);
         assert!(output.contains("1.2"), "should contain wave height from fixture");
         assert!(output.contains("6.5"), "should contain wave period from fixture");
+    }
+
+    // ── format_air tests ──────────────────────────────────────────────────────
+
+    fn sample_air() -> crate::types::AirQualityResponse {
+        use crate::types::{AirQualityCurrent, AirQualityResponse, AirQualityUnits};
+        AirQualityResponse {
+            current: AirQualityCurrent {
+                time: "2026-04-18T18:00".to_string(),
+                pm2_5: 8.2,
+                pm10: 14.7,
+                us_aqi: 35,
+                european_aqi: 22,
+            },
+            current_units: AirQualityUnits {
+                pm2_5: "\u{03bc}g/m\u{00b3}".to_string(),
+                pm10: "\u{03bc}g/m\u{00b3}".to_string(),
+                us_aqi: "USAQI".to_string(),
+                european_aqi: "EAQI".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_format_air_contains_location() {
+        let output = format_air("London, England, United Kingdom", &sample_air());
+        assert!(output.contains("London"), "output should contain location");
+    }
+
+    #[test]
+    fn test_format_air_contains_pm_values() {
+        let output = format_air("London", &sample_air());
+        assert!(output.contains("8.2"), "output should contain PM2.5 value");
+        assert!(output.contains("14.7"), "output should contain PM10 value");
+    }
+
+    #[test]
+    fn test_format_air_contains_aqi_and_category() {
+        let output = format_air("London", &sample_air());
+        assert!(output.contains("35"), "output should contain US AQI value");
+        assert!(output.contains("Good"), "output should contain AQI category");
+        assert!(output.contains("22"), "output should contain European AQI value");
+    }
+
+    #[test]
+    fn test_format_air_contains_timestamp() {
+        let output = format_air("London", &sample_air());
+        assert!(output.contains("2026-04-18T18:00"), "output should contain measurement time");
+    }
+
+    #[test]
+    fn test_format_air_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/air_london.json")
+            .expect("fixture air_london.json");
+        let air: crate::types::AirQualityResponse = serde_json::from_str(&body).unwrap();
+        let output = format_air("London", &air);
+        assert!(output.contains("8.2"), "should contain PM2.5 from fixture");
+        assert!(output.contains("14.7"), "should contain PM10 from fixture");
+        assert!(output.contains("35"), "should contain US AQI from fixture");
     }
 }

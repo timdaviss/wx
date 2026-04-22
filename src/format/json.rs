@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
+use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as a JSON string.
 ///
@@ -110,6 +110,30 @@ pub fn format_marine_json(location: &str, marine: &MarineResponse) -> String {
     let value = json!({
         "location": location,
         "hours": hours,
+    });
+
+    serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
+}
+
+/// Format current air quality as a JSON string.
+///
+/// Outputs a JSON object with a `location` field plus PM2.5, PM10,
+/// US AQI with its category string, and European AQI.
+pub fn format_air_json(location: &str, air: &AirQualityResponse) -> String {
+    let current = &air.current;
+    let units = &air.current_units;
+    let category = us_aqi_category(current.us_aqi);
+
+    let value = json!({
+        "location": location,
+        "time": current.time,
+        "pm2_5": current.pm2_5,
+        "pm2_5_unit": units.pm2_5,
+        "pm10": current.pm10,
+        "pm10_unit": units.pm10,
+        "us_aqi": current.us_aqi,
+        "us_aqi_category": category,
+        "european_aqi": current.european_aqi,
     });
 
     serde_json::to_string_pretty(&value).expect("serialization of known-good value cannot fail")
@@ -403,5 +427,74 @@ mod tests {
             .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
         assert_eq!(parsed["hours"].as_array().unwrap().len(), 3);
         assert!((parsed["hours"][0]["wave_height"].as_f64().unwrap() - 1.2).abs() < 0.001);
+    }
+
+    // ── format_air_json ────────────────────────────────────────────────────
+
+    fn sample_air() -> crate::types::AirQualityResponse {
+        use crate::types::{AirQualityCurrent, AirQualityResponse, AirQualityUnits};
+        AirQualityResponse {
+            current: AirQualityCurrent {
+                time: "2026-04-18T18:00".to_string(),
+                pm2_5: 8.2,
+                pm10: 14.7,
+                us_aqi: 35,
+                european_aqi: 22,
+            },
+            current_units: AirQualityUnits {
+                pm2_5: "\u{03bc}g/m\u{00b3}".to_string(),
+                pm10: "\u{03bc}g/m\u{00b3}".to_string(),
+                us_aqi: "USAQI".to_string(),
+                european_aqi: "EAQI".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_air_json_is_valid_json() {
+        let output = format_air_json("London", &sample_air());
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("output is not valid JSON: {e}\n---\n{output}"));
+        assert!(parsed.is_object());
+    }
+
+    #[test]
+    fn test_air_json_contains_location() {
+        let output = format_air_json("London, England, United Kingdom", &sample_air());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(
+            parsed["location"].as_str().unwrap(),
+            "London, England, United Kingdom"
+        );
+    }
+
+    #[test]
+    fn test_air_json_contains_pm_values() {
+        let output = format_air_json("London", &sample_air());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert!((parsed["pm2_5"].as_f64().unwrap() - 8.2).abs() < 0.001);
+        assert!((parsed["pm10"].as_f64().unwrap() - 14.7).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_air_json_contains_aqi_and_category() {
+        let output = format_air_json("London", &sample_air());
+        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(parsed["us_aqi"].as_i64().unwrap(), 35);
+        assert_eq!(parsed["us_aqi_category"].as_str().unwrap(), "Good");
+        assert_eq!(parsed["european_aqi"].as_i64().unwrap(), 22);
+    }
+
+    #[test]
+    fn test_air_json_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/air_london.json")
+            .expect("fixture air_london.json");
+        let air: crate::types::AirQualityResponse = serde_json::from_str(&body).unwrap();
+        let output = format_air_json("London, England, United Kingdom", &air);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["location"].as_str().unwrap(), "London, England, United Kingdom");
+        assert!((parsed["pm2_5"].as_f64().unwrap() - 8.2).abs() < 0.001);
+        assert_eq!(parsed["us_aqi_category"].as_str().unwrap(), "Good");
     }
 }

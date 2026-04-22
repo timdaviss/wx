@@ -2,8 +2,9 @@ use anyhow::Result;
 
 use crate::cli::AirArgs;
 use crate::client::HttpClient;
+use crate::format;
 use crate::geocode::geocode;
-use crate::types::{AirQualityResponse, us_aqi_category};
+use crate::types::AirQualityResponse;
 
 /// Fetch current air quality for the given coordinates.
 fn fetch_air_quality(
@@ -21,38 +22,20 @@ fn fetch_air_quality(
     Ok(air)
 }
 
-/// Format an air quality response as human-readable text.
-fn format_air_quality(location: &str, air: &AirQualityResponse) -> String {
-    let category = us_aqi_category(air.current.us_aqi);
-    format!(
-        "Air Quality — {location} ({})\n\
-         PM2.5:        {:.1} {}\n\
-         PM10:         {:.1} {}\n\
-         US AQI:       {} ({})\n\
-         European AQI: {}\n",
-        air.current.time,
-        air.current.pm2_5,
-        air.current_units.pm2_5,
-        air.current.pm10,
-        air.current_units.pm10,
-        air.current.us_aqi,
-        category,
-        air.current.european_aqi,
-    )
-}
-
 /// Run the `wx air` command.
 pub fn run(client: &dyn HttpClient, args: &AirArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
     let air = fetch_air_quality(client, lat, lon)?;
-    print!("{}", format_air_quality(&display_name, &air));
+    format::render_air(&display_name, &air, &args.format);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::OutputFormat;
     use crate::client::MockHttpClient;
+    use crate::types::us_aqi_category;
 
     fn mock_with_london() -> MockHttpClient {
         let mut mock = MockHttpClient::new();
@@ -75,9 +58,43 @@ mod tests {
         let mock = mock_with_london();
         let args = AirArgs {
             location: "london".to_string(),
+            format: OutputFormat::Text,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "air command failed: {result:?}");
+    }
+
+    #[test]
+    fn test_air_london_json_succeeds() {
+        let mock = mock_with_london();
+        let args = AirArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Json,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "air JSON format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_air_london_csv_succeeds() {
+        let mock = mock_with_london();
+        let args = AirArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Csv,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "air CSV format should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_air_london_table_succeeds() {
+        let mock = mock_with_london();
+        let args = AirArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Table,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "air Table format should succeed: {result:?}");
     }
 
     #[test]
@@ -87,6 +104,7 @@ mod tests {
 
         let args = AirArgs {
             location: "atlantis".to_string(),
+            format: OutputFormat::Text,
         };
         let result = run(&mock, &args);
         assert!(result.is_err(), "expected error for unknown location");
@@ -134,42 +152,80 @@ mod tests {
         );
     }
 
-    // ── format_air_quality tests ──────────────────────────────────────────────
+    // ── format output tests ───────────────────────────────────────────────────
 
     #[test]
-    fn test_format_air_quality_contains_location() {
+    fn test_air_text_contains_location() {
         let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
         let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
-        let output = format_air_quality("London, England, United Kingdom", &air);
+        let output = crate::format::text::format_air("London, England, United Kingdom", &air);
         assert!(output.contains("London"), "output should contain location");
     }
 
     #[test]
-    fn test_format_air_quality_contains_pm_values() {
+    fn test_air_text_contains_pm_values() {
         let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
         let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
-        let output = format_air_quality("London", &air);
+        let output = crate::format::text::format_air("London", &air);
         assert!(output.contains("8.2"), "output should contain PM2.5 value");
         assert!(output.contains("14.7"), "output should contain PM10 value");
         assert!(output.contains("μg/m³"), "output should contain concentration unit");
     }
 
     #[test]
-    fn test_format_air_quality_contains_aqi_and_category() {
+    fn test_air_text_contains_aqi_and_category() {
         let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
         let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
-        let output = format_air_quality("London", &air);
+        let output = crate::format::text::format_air("London", &air);
         assert!(output.contains("35"), "output should contain US AQI value");
         assert!(output.contains("Good"), "output should contain AQI category 'Good'");
         assert!(output.contains("22"), "output should contain European AQI value");
     }
 
     #[test]
-    fn test_format_air_quality_contains_timestamp() {
+    fn test_air_text_contains_timestamp() {
         let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
         let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
-        let output = format_air_quality("London", &air);
+        let output = crate::format::text::format_air("London", &air);
         assert!(output.contains("2026-04-18T18:00"), "output should contain measurement time");
+    }
+
+    #[test]
+    fn test_air_json_output_is_valid_json() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
+        let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = crate::format::json::format_air_json(&display_name, &air);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert!((parsed["pm2_5"].as_f64().unwrap() - 8.2).abs() < 0.001);
+        assert_eq!(parsed["us_aqi_category"].as_str().unwrap(), "Good");
+    }
+
+    #[test]
+    fn test_air_csv_output_has_header() {
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
+        let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = crate::format::csv::format_air_csv("London", &air);
+        let first_line = output.lines().next().unwrap();
+        assert!(first_line.contains("location"), "CSV header should contain 'location'");
+        assert!(first_line.contains("pm2_5"), "CSV header should contain 'pm2_5'");
+    }
+
+    #[test]
+    fn test_air_table_output_has_separator() {
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
+        let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = crate::format::table::format_air_table("London", &air);
+        assert!(output.contains('─'), "table output should have a separator line");
+        assert!(output.contains("8.2"), "table output should contain PM2.5 from fixture");
     }
 
     // ── us_aqi_category tests ─────────────────────────────────────────────────

@@ -61,6 +61,10 @@ pub struct ForecastArgs {
 pub struct AirArgs {
     /// Location name (city, address, etc.)
     pub location: String,
+
+    /// Output format
+    #[arg(long, default_value = "text")]
+    pub format: OutputFormat,
 }
 
 #[derive(Parser, Debug)]

@@ -4,7 +4,7 @@ pub mod table;
 pub mod text;
 
 use crate::cli::OutputFormat;
-use crate::types::{CurrentWeatherResponse, ForecastResponse, MarineResponse};
+use crate::types::{AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Render current weather to stdout in the requested format.
 ///
@@ -36,6 +36,16 @@ pub fn render_marine(location: &str, marine: &MarineResponse, format: &OutputFor
         OutputFormat::Json => println!("{}", json::format_marine_json(location, marine)),
         OutputFormat::Csv => print!("{}", csv::format_marine_csv(location, marine)),
         OutputFormat::Table => print!("{}", table::format_marine_table(location, marine)),
+    }
+}
+
+/// Render current air quality to stdout in the requested format.
+pub fn render_air(location: &str, air: &AirQualityResponse, format: &OutputFormat) {
+    match format {
+        OutputFormat::Text => print!("{}", text::format_air(location, air)),
+        OutputFormat::Json => println!("{}", json::format_air_json(location, air)),
+        OutputFormat::Csv => print!("{}", csv::format_air_csv(location, air)),
+        OutputFormat::Table => print!("{}", table::format_air_table(location, air)),
     }
 }
 

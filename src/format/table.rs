@@ -1,4 +1,4 @@
-use crate::types::{weather_description, CurrentWeatherResponse, ForecastResponse, MarineResponse};
+use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as an aligned two-column table.
 ///
@@ -192,6 +192,48 @@ pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
             "{:<w_time$}  {:<w_height$}  {:<w_period$}  {}\n",
             times[i], heights[i], periods[i], directions[i],
         ));
+    }
+
+    out
+}
+
+/// Format current air quality as an aligned two-column table.
+///
+/// Each row contains a label on the left and the value on the right,
+/// with labels padded to a consistent width so the values line up.
+///
+/// Example output:
+/// ```text
+/// Air Quality — London, England, United Kingdom (2026-04-18T18:00)
+/// ─────────────────────────────────────
+/// PM2.5        8.2 μg/m³
+/// PM10         14.7 μg/m³
+/// US AQI       35 (Good)
+/// European AQI 22
+/// ```
+pub fn format_air_table(location: &str, air: &AirQualityResponse) -> String {
+    let current = &air.current;
+    let units = &air.current_units;
+    let category = us_aqi_category(current.us_aqi);
+
+    let rows: &[(&str, String)] = &[
+        ("PM2.5", format!("{:.1} {}", current.pm2_5, units.pm2_5)),
+        ("PM10", format!("{:.1} {}", current.pm10, units.pm10)),
+        ("US AQI", format!("{} ({})", current.us_aqi, category)),
+        ("European AQI", format!("{}", current.european_aqi)),
+    ];
+
+    let label_width = rows.iter().map(|(lbl, _)| lbl.len()).max().unwrap_or(0);
+    let separator_width =
+        label_width + 2 + rows.iter().map(|(_, val)| val.len()).max().unwrap_or(0);
+
+    let mut out = format!("Air Quality — {location} ({})", current.time);
+    out.push('\n');
+    out.push_str(&"\u{2500}".repeat(separator_width));
+    out.push('\n');
+
+    for (label, value) in rows {
+        out.push_str(&format!("{label:<label_width$}  {value}\n"));
     }
 
     out
@@ -508,6 +550,73 @@ mod tests {
         assert!(output.contains("London"), "should contain location from fixture");
         assert!(output.contains("1.2"), "should contain wave height from fixture");
         assert!(output.contains("2026-04-18T00:00"), "should contain timestamp from fixture");
+    }
+
+    // ── format_air_table ─────────────────────────────────────────────────────
+
+    fn sample_air() -> AirQualityResponse {
+        use crate::types::{AirQualityCurrent, AirQualityUnits};
+        AirQualityResponse {
+            current: AirQualityCurrent {
+                time: "2026-04-18T18:00".to_string(),
+                pm2_5: 8.2,
+                pm10: 14.7,
+                us_aqi: 35,
+                european_aqi: 22,
+            },
+            current_units: AirQualityUnits {
+                pm2_5: "\u{03bc}g/m\u{00b3}".to_string(),
+                pm10: "\u{03bc}g/m\u{00b3}".to_string(),
+                us_aqi: "USAQI".to_string(),
+                european_aqi: "EAQI".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn test_air_table_contains_location() {
+        let output = format_air_table("London, England, United Kingdom", &sample_air());
+        assert!(output.contains("London"), "output should contain location");
+    }
+
+    #[test]
+    fn test_air_table_contains_pm_values() {
+        let output = format_air_table("London", &sample_air());
+        assert!(output.contains("8.2"), "output should contain PM2.5 value");
+        assert!(output.contains("14.7"), "output should contain PM10 value");
+    }
+
+    #[test]
+    fn test_air_table_contains_aqi_and_category() {
+        let output = format_air_table("London", &sample_air());
+        assert!(output.contains("35"), "output should contain US AQI");
+        assert!(output.contains("Good"), "output should contain AQI category");
+        assert!(output.contains("22"), "output should contain European AQI");
+    }
+
+    #[test]
+    fn test_air_table_has_separator() {
+        let output = format_air_table("London", &sample_air());
+        assert!(output.contains('\u{2500}'), "output should contain a separator line");
+    }
+
+    #[test]
+    fn test_air_table_line_count() {
+        // title + separator + 4 data rows = 6 lines
+        let output = format_air_table("London", &sample_air());
+        let lines: Vec<&str> = output.lines().collect();
+        assert_eq!(lines.len(), 6, "expected title + separator + 4 rows");
+    }
+
+    #[test]
+    fn test_air_table_from_fixture() {
+        let body = std::fs::read_to_string("tests/fixtures/air_london.json")
+            .expect("fixture air_london.json");
+        let air: AirQualityResponse = serde_json::from_str(&body).unwrap();
+        let output = format_air_table("London, England, United Kingdom", &air);
+        assert!(output.contains("London"), "should contain location from fixture");
+        assert!(output.contains("8.2"), "should contain PM2.5 from fixture");
+        assert!(output.contains("35"), "should contain US AQI from fixture");
     }
 
     // ── column_width helper ───────────────────────────────────────────────────
