@@ -87,3 +87,87 @@ pub fn weather_description(code: i32) -> &'static str {
         _ => "Unknown",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::weather_description;
+
+    #[test]
+    fn test_clear_sky() {
+        assert_eq!(weather_description(0), "Clear sky");
+    }
+
+    #[test]
+    fn test_mainly_clear() {
+        assert_eq!(weather_description(1), "Mainly clear");
+    }
+
+    #[test]
+    fn test_partly_cloudy() {
+        assert_eq!(weather_description(2), "Partly cloudy");
+    }
+
+    #[test]
+    fn test_overcast() {
+        assert_eq!(weather_description(3), "Overcast");
+    }
+
+    #[test]
+    fn test_fog_codes() {
+        assert_eq!(weather_description(45), "Fog");
+        assert_eq!(weather_description(48), "Depositing rime fog");
+    }
+
+    #[test]
+    fn test_drizzle_codes() {
+        assert_eq!(weather_description(51), "Light drizzle");
+        assert_eq!(weather_description(53), "Moderate drizzle");
+        assert_eq!(weather_description(55), "Dense drizzle");
+        assert_eq!(weather_description(56), "Light freezing drizzle");
+        assert_eq!(weather_description(57), "Dense freezing drizzle");
+    }
+
+    #[test]
+    fn test_rain_codes() {
+        assert_eq!(weather_description(61), "Slight rain");
+        assert_eq!(weather_description(63), "Moderate rain");
+        assert_eq!(weather_description(65), "Heavy rain");
+        assert_eq!(weather_description(66), "Light freezing rain");
+        assert_eq!(weather_description(67), "Heavy freezing rain");
+    }
+
+    #[test]
+    fn test_snow_codes() {
+        assert_eq!(weather_description(71), "Slight snow");
+        assert_eq!(weather_description(73), "Moderate snow");
+        assert_eq!(weather_description(75), "Heavy snow");
+        assert_eq!(weather_description(77), "Snow grains");
+    }
+
+    #[test]
+    fn test_rain_shower_codes() {
+        assert_eq!(weather_description(80), "Slight rain showers");
+        assert_eq!(weather_description(81), "Moderate rain showers");
+        assert_eq!(weather_description(82), "Violent rain showers");
+    }
+
+    #[test]
+    fn test_snow_shower_codes() {
+        assert_eq!(weather_description(85), "Slight snow showers");
+        assert_eq!(weather_description(86), "Heavy snow showers");
+    }
+
+    #[test]
+    fn test_thunderstorm_codes() {
+        assert_eq!(weather_description(95), "Thunderstorm");
+        assert_eq!(weather_description(96), "Thunderstorm with slight hail");
+        assert_eq!(weather_description(99), "Thunderstorm with heavy hail");
+    }
+
+    #[test]
+    fn test_unknown_code() {
+        assert_eq!(weather_description(999), "Unknown");
+        assert_eq!(weather_description(-1), "Unknown");
+        assert_eq!(weather_description(100), "Unknown");
+    }
+}
