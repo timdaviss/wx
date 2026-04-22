@@ -154,6 +154,36 @@ mod tests {
     }
 
     #[test]
+    fn test_urlencoding_plain_text() {
+        assert_eq!(urlencoding("london"), "london");
+    }
+
+    #[test]
+    fn test_urlencoding_space() {
+        assert_eq!(urlencoding("new york"), "new%20york");
+    }
+
+    #[test]
+    fn test_urlencoding_multiple_spaces() {
+        assert_eq!(urlencoding("los angeles ca"), "los%20angeles%20ca");
+    }
+
+    #[test]
+    fn test_urlencoding_ampersand() {
+        assert_eq!(urlencoding("fish&chips"), "fish%26chips");
+    }
+
+    #[test]
+    fn test_urlencoding_question_mark() {
+        assert_eq!(urlencoding("what?town"), "what%3Ftown");
+    }
+
+    #[test]
+    fn test_urlencoding_all_special_chars() {
+        assert_eq!(urlencoding("a b&c?d"), "a%20b%26c%3Fd");
+    }
+
+    #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
         // Return an empty results array to simulate a location that isn't found.
