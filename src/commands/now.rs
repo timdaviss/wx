@@ -1,26 +1,45 @@
 use anyhow::Result;
 
-use crate::cli::{NowArgs, OutputFormat};
+use crate::cli::{NowArgs, OutputFormat, Units};
 use crate::client::HttpClient;
 use crate::format;
 use crate::geocode::geocode;
 use crate::types::CurrentWeatherResponse;
 
 /// Fetch current weather for the given coordinates.
-fn fetch_current(client: &dyn HttpClient, lat: f64, lon: f64) -> Result<CurrentWeatherResponse> {
+fn fetch_current(
+    client: &dyn HttpClient,
+    lat: f64,
+    lon: f64,
+    units: &Units,
+) -> Result<CurrentWeatherResponse> {
+    let unit_params = unit_query_params(units);
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
-         &current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m"
+         &current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m{unit_params}"
     );
     let body = client.get(&url)?;
     let weather: CurrentWeatherResponse = serde_json::from_str(&body)?;
     Ok(weather)
 }
 
+/// Build the unit-related query-string fragment for the Open-Meteo API.
+///
+/// Returns an empty string for metric (the API default), or the appropriate
+/// parameter string for imperial.
+fn unit_query_params(units: &Units) -> &'static str {
+    match units {
+        Units::Metric => "",
+        Units::Imperial => {
+            "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
+        }
+    }
+}
+
 /// Run the `wx now` command.
 pub fn run(client: &dyn HttpClient, args: &NowArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
-    let weather = fetch_current(client, lat, lon)?;
+    let weather = fetch_current(client, lat, lon, &args.units)?;
 
     match args.format {
         OutputFormat::Text => {
@@ -83,6 +102,7 @@ mod tests {
         let args = NowArgs {
             location: "london".to_string(),
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "now command failed: {result:?}");
@@ -94,6 +114,7 @@ mod tests {
         let args = NowArgs {
             location: "london".to_string(),
             format: OutputFormat::Json,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "JSON format should succeed: {result:?}");
@@ -125,6 +146,7 @@ mod tests {
         let args = NowArgs {
             location: "tokyo".to_string(),
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "now command failed for tokyo: {result:?}");
@@ -151,7 +173,7 @@ mod tests {
     #[test]
     fn test_fetch_current_london() {
         let mock = mock_with_london();
-        let result = fetch_current(&mock, 51.5085, -0.1257);
+        let result = fetch_current(&mock, 51.5085, -0.1257, &Units::Metric);
         assert!(result.is_ok(), "fetch_current failed: {result:?}");
         let weather = result.unwrap();
         assert!(
@@ -181,6 +203,7 @@ mod tests {
         let args = NowArgs {
             location: "london".to_string(),
             format: OutputFormat::Csv,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "CSV format should succeed: {result:?}");
@@ -209,6 +232,7 @@ mod tests {
         let args = NowArgs {
             location: "london".to_string(),
             format: OutputFormat::Table,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "Table format should succeed: {result:?}");
@@ -231,6 +255,89 @@ mod tests {
         assert!(output.contains('─'), "table output should contain separator");
     }
 
+    fn mock_with_london_imperial() -> MockHttpClient {
+        let mut mock = MockHttpClient::new();
+
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let weather_response =
+            std::fs::read_to_string("tests/fixtures/now_london_imperial.json")
+                .expect("fixture now_london_imperial.json");
+        mock.on_url_containing("api.open-meteo.com/v1/forecast", &weather_response);
+
+        mock
+    }
+
+    #[test]
+    fn test_now_london_imperial_succeeds() {
+        let mock = mock_with_london_imperial();
+        let args = NowArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "imperial units should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_now_imperial_url_contains_unit_params() {
+        // Verify that imperial units cause the correct query params to be appended.
+        // We use a mock that only matches the imperial-specific param substring,
+        // so the test fails if the URL is built without them.
+        let mut mock = MockHttpClient::new();
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let weather_response =
+            std::fs::read_to_string("tests/fixtures/now_london_imperial.json")
+                .expect("fixture now_london_imperial.json");
+        // Only match when the imperial parameters are present in the URL.
+        mock.on_url_containing("temperature_unit=fahrenheit", &weather_response);
+
+        let args = NowArgs {
+            location: "london".to_string(),
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(
+            result.is_ok(),
+            "imperial URL params must be present in request: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_now_metric_url_omits_unit_params() {
+        // Verify that metric (default) does NOT append unit parameters.
+        // We register only an "api.open-meteo.com/v1/forecast" pattern;
+        // if the code appended unit params the mock would still match, so we
+        // additionally verify the helper directly.
+        assert_eq!(unit_query_params(&Units::Metric), "");
+        assert!(
+            unit_query_params(&Units::Imperial).contains("fahrenheit"),
+            "imperial params should mention fahrenheit"
+        );
+    }
+
+    #[test]
+    fn test_fetch_current_london_imperial() {
+        let mock = mock_with_london_imperial();
+        let result = fetch_current(&mock, 51.5085, -0.1257, &Units::Imperial);
+        assert!(result.is_ok(), "fetch_current with imperial units failed: {result:?}");
+        let weather = result.unwrap();
+        assert!(
+            (weather.current.temperature_2m - 60.4).abs() < 0.01,
+            "unexpected °F temperature: {}",
+            weather.current.temperature_2m
+        );
+        assert_eq!(weather.current_units.temperature_2m, "\u{b0}F");
+        assert_eq!(weather.current_units.wind_speed_10m, "mp/h");
+    }
+
     #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
@@ -242,6 +349,7 @@ mod tests {
         let args = NowArgs {
             location: "atlantis".to_string(),
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_err(), "expected error for unknown location");

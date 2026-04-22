@@ -1,21 +1,41 @@
 use anyhow::Result;
 
-use crate::cli::{ForecastArgs, OutputFormat};
+use crate::cli::{ForecastArgs, OutputFormat, Units};
 use crate::client::HttpClient;
 use crate::format;
 use crate::geocode::geocode;
 use crate::types::ForecastResponse;
 
+/// Build the unit-related query-string fragment for the Open-Meteo API.
+///
+/// Returns an empty string for metric (the API default), or the appropriate
+/// parameter string for imperial.
+fn unit_query_params(units: &Units) -> &'static str {
+    match units {
+        Units::Metric => "",
+        Units::Imperial => {
+            "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
+        }
+    }
+}
+
 /// Fetch daily forecast for the given coordinates.
 ///
 /// Requests `days` days of data with temperature, weather code,
 /// precipitation, and wind speed.
-fn fetch_forecast(client: &dyn HttpClient, lat: f64, lon: f64, days: u8) -> Result<ForecastResponse> {
+fn fetch_forecast(
+    client: &dyn HttpClient,
+    lat: f64,
+    lon: f64,
+    days: u8,
+    units: &Units,
+) -> Result<ForecastResponse> {
+    let unit_params = unit_query_params(units);
     let url = format!(
         "https://api.open-meteo.com/v1/forecast\
          ?latitude={lat}&longitude={lon}\
          &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max\
-         &forecast_days={days}"
+         &forecast_days={days}{unit_params}"
     );
     let body = client.get(&url)?;
     let forecast: ForecastResponse = serde_json::from_str(&body)?;
@@ -25,7 +45,7 @@ fn fetch_forecast(client: &dyn HttpClient, lat: f64, lon: f64, days: u8) -> Resu
 /// Run the `wx forecast` command.
 pub fn run(client: &dyn HttpClient, args: &ForecastArgs) -> Result<()> {
     let (display_name, lat, lon) = geocode(client, &args.location)?;
-    let forecast = fetch_forecast(client, lat, lon, args.days)?;
+    let forecast = fetch_forecast(client, lat, lon, args.days, &args.units)?;
 
     match args.format {
         OutputFormat::Text => {
@@ -75,6 +95,7 @@ mod tests {
             location: "london".to_string(),
             days: 3,
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "forecast command failed: {result:?}");
@@ -107,6 +128,7 @@ mod tests {
             location: "atlantis".to_string(),
             days: 3,
             format: OutputFormat::Text,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_err(), "expected error for unknown location");
@@ -124,6 +146,7 @@ mod tests {
             location: "london".to_string(),
             days: 3,
             format: OutputFormat::Json,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "JSON format should succeed: {result:?}");
@@ -157,6 +180,7 @@ mod tests {
             location: "london".to_string(),
             days: 3,
             format: OutputFormat::Csv,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "CSV format should succeed: {result:?}");
@@ -188,6 +212,7 @@ mod tests {
             location: "london".to_string(),
             days: 3,
             format: OutputFormat::Table,
+            units: Units::Metric,
         };
         let result = run(&mock, &args);
         assert!(result.is_ok(), "Table format should succeed: {result:?}");
@@ -215,7 +240,7 @@ mod tests {
     #[test]
     fn test_fetch_forecast_london() {
         let mock = mock_with_london();
-        let result = fetch_forecast(&mock, 51.5085, -0.1257, 3);
+        let result = fetch_forecast(&mock, 51.5085, -0.1257, 3, &Units::Metric);
         assert!(result.is_ok(), "fetch_forecast failed: {result:?}");
         let forecast = result.unwrap();
         assert_eq!(forecast.daily.time.len(), 3, "expected 3 forecast days");
@@ -223,6 +248,88 @@ mod tests {
         assert!(
             (forecast.daily.temperature_2m_max[0] - 17.4).abs() < 0.01,
             "unexpected max temperature"
+        );
+    }
+
+    fn mock_with_london_imperial() -> MockHttpClient {
+        let mut mock = MockHttpClient::new();
+
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let forecast_response =
+            std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json")
+                .expect("fixture forecast_london_imperial.json");
+        mock.on_url_containing("api.open-meteo.com/v1/forecast", &forecast_response);
+
+        mock
+    }
+
+    #[test]
+    fn test_forecast_london_imperial_succeeds() {
+        let mock = mock_with_london_imperial();
+        let args = ForecastArgs {
+            location: "london".to_string(),
+            days: 3,
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "imperial forecast should succeed: {result:?}");
+    }
+
+    #[test]
+    fn test_forecast_imperial_url_contains_unit_params() {
+        // Verify that imperial units cause the correct query params to be appended.
+        let mut mock = MockHttpClient::new();
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_london.json")
+            .expect("fixture geocode_london.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let forecast_response =
+            std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json")
+                .expect("fixture forecast_london_imperial.json");
+        // Only match when the imperial parameters are present in the URL.
+        mock.on_url_containing("temperature_unit=fahrenheit", &forecast_response);
+
+        let args = ForecastArgs {
+            location: "london".to_string(),
+            days: 3,
+            format: OutputFormat::Text,
+            units: Units::Imperial,
+        };
+        let result = run(&mock, &args);
+        assert!(
+            result.is_ok(),
+            "imperial URL params must be present in forecast request: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_fetch_forecast_london_imperial() {
+        let mock = mock_with_london_imperial();
+        let result = fetch_forecast(&mock, 51.5085, -0.1257, 3, &Units::Imperial);
+        assert!(result.is_ok(), "fetch_forecast with imperial units failed: {result:?}");
+        let forecast = result.unwrap();
+        assert_eq!(forecast.daily.time.len(), 3, "expected 3 forecast days");
+        assert!(
+            (forecast.daily.temperature_2m_max[0] - 63.3).abs() < 0.01,
+            "unexpected \u{b0}F max temperature: {}",
+            forecast.daily.temperature_2m_max[0]
+        );
+        assert_eq!(forecast.daily_units.temperature_2m_max, "\u{b0}F");
+        assert_eq!(forecast.daily_units.wind_speed_10m_max, "mp/h");
+        assert_eq!(forecast.daily_units.precipitation_sum, "inch");
+    }
+
+    #[test]
+    fn test_forecast_metric_url_omits_unit_params() {
+        // Directly verify the helper returns empty string for metric.
+        assert_eq!(unit_query_params(&Units::Metric), "");
+        assert!(
+            unit_query_params(&Units::Imperial).contains("fahrenheit"),
+            "imperial params should mention fahrenheit"
         );
     }
 }

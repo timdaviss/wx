@@ -24,6 +24,10 @@ pub struct NowArgs {
     /// Output format
     #[arg(long, default_value = "text")]
     pub format: OutputFormat,
+
+    /// Unit system for temperatures and wind speed
+    #[arg(long, default_value = "metric")]
+    pub units: Units,
 }
 
 #[derive(Parser, Debug)]
@@ -38,6 +42,10 @@ pub struct ForecastArgs {
     /// Output format
     #[arg(long, default_value = "text")]
     pub format: OutputFormat,
+
+    /// Unit system for temperatures and wind speed
+    #[arg(long, default_value = "metric")]
+    pub units: Units,
 }
 
 #[derive(Debug, Clone, ValueEnum)]
@@ -48,4 +56,13 @@ pub enum OutputFormat {
     Csv,
     /// Aligned columnar table
     Table,
+}
+
+/// Unit system to use for temperature, wind speed, and precipitation.
+#[derive(Debug, Clone, ValueEnum, PartialEq)]
+pub enum Units {
+    /// SI/metric units: °C, km/h, mm (default)
+    Metric,
+    /// Imperial units: °F, mp/h, inch
+    Imperial,
 }

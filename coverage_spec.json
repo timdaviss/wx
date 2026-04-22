@@ -45,7 +45,7 @@
             "has_tests": false
         },
         "units_imperial": {
-            "implemented": false,
+            "implemented": true,
             "has_tests": false
         },
         "config_file": {
@@ -66,7 +66,7 @@
         "commands_total": 5,
         "formats_implemented": 4,
         "formats_total": 4,
-        "options_implemented": 1,
+        "options_implemented": 2,
         "options_total": 5
     }
 }
