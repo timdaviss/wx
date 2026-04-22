@@ -138,6 +138,7 @@ mod tests {
         assert!(output.contains("\u{b0}C"), "output should contain unit \u{b0}C");
         assert!(output.contains("Overcast"), "output should contain weather description");
         assert!(output.contains("99"), "output should contain humidity 99");
+        assert!(output.contains("2026-04-18T18:00"), "output should contain observation time");
     }
 
     #[test]

@@ -1,6 +1,10 @@
 use crate::types::{us_aqi_category, weather_description, AirQualityResponse, CurrentWeatherResponse, ForecastResponse, MarineResponse};
 
 /// Format current weather as human-readable text.
+///
+/// Outputs the location, weather description, temperature, humidity,
+/// wind speed, and the observation timestamp — matching the fields
+/// present in the JSON and CSV formatters.
 pub fn format_current(location: &str, weather: &CurrentWeatherResponse) -> String {
     let current = &weather.current;
     let units = &weather.current_units;
@@ -11,13 +15,15 @@ pub fn format_current(location: &str, weather: &CurrentWeatherResponse) -> Strin
          {description}\n\
          Temperature: {}{}\n\
          Humidity:    {}{}\n\
-         Wind:        {}{}\n",
+         Wind:        {}{}\n\
+         Time:        {}\n",
         current.temperature_2m,
         units.temperature_2m,
         current.relative_humidity_2m,
         units.relative_humidity_2m,
         current.wind_speed_10m,
         units.wind_speed_10m,
+        current.time,
     )
 }
 
@@ -167,6 +173,12 @@ mod tests {
         let output = format_current("London", &sample_weather());
         assert!(output.contains("72"));
         assert!(output.contains("%"));
+    }
+
+    #[test]
+    fn test_format_current_contains_time() {
+        let output = format_current("London", &sample_weather());
+        assert!(output.contains("2025-01-15T14:00"), "output should contain observation time");
     }
 
     fn sample_forecast() -> ForecastResponse {
