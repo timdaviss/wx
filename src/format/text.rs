@@ -372,6 +372,33 @@ mod tests {
     }
 
     #[test]
+    fn test_format_forecast_from_fixture() {
+        // Verify format_forecast produces the expected values when built from
+        // the real forecast fixture — the symmetric counterpart to
+        // test_format_marine_from_fixture and test_format_air_from_fixture,
+        // closing the gap where forecast text output was only tested with
+        // inline sample data and never against the recorded fixture.
+        let body = std::fs::read_to_string("tests/fixtures/forecast_london.json")
+            .expect("fixture forecast_london.json");
+        let forecast: crate::types::ForecastResponse = serde_json::from_str(&body).unwrap();
+        let output = format_forecast("London, England, United Kingdom", &forecast);
+        assert!(output.contains("London"), "should contain location from fixture");
+        assert!(output.contains("2026-04-18"), "should contain first date from fixture");
+        assert!(output.contains("2026-04-19"), "should contain second date from fixture");
+        assert!(output.contains("2026-04-20"), "should contain third date from fixture");
+        assert!(output.contains("17.4"), "should contain max temp 17.4 from fixture");
+        assert!(output.contains("9.2"), "should contain min temp 9.2 from fixture");
+        assert!(output.contains("\u{b0}C"), "should contain temperature unit \u{b0}C from fixture");
+        assert!(output.contains("4.2"), "should contain precipitation 4.2 mm from fixture");
+        assert!(output.contains("mm"), "should contain precipitation unit mm from fixture");
+        assert!(output.contains("24.3"), "should contain max wind speed 24.3 from fixture");
+        assert!(output.contains("km/h"), "should contain wind unit km/h from fixture");
+        assert!(output.contains("Partly cloudy"), "should contain description for code 2");
+        assert!(output.contains("Slight rain"), "should contain description for code 61");
+        assert!(output.contains("Overcast"), "should contain description for code 3");
+    }
+
+    #[test]
     fn test_format_marine_from_fixture() {
         let body = std::fs::read_to_string("tests/fixtures/marine_london.json")
             .expect("fixture marine_london.json");
