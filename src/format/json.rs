@@ -418,6 +418,96 @@ mod tests {
         assert!((parsed["days"][0]["temperature_max"].as_f64().unwrap() - 17.4).abs() < 0.001);
     }
 
+    #[test]
+    fn test_format_forecast_json_imperial_from_fixture() {
+        // Verify that format_forecast_json produces the correct imperial unit
+        // strings (°F, mp/h, inch) and values when built from the imperial
+        // forecast fixture — closing the gap where format_forecast_json in the
+        // JSON formatter was tested against the metric fixture but had no
+        // corresponding fixture-backed test for imperial units.
+        let body = std::fs::read_to_string("tests/fixtures/forecast_london_imperial.json")
+            .expect("fixture forecast_london_imperial.json");
+        let forecast: ForecastResponse = serde_json::from_str(&body).unwrap();
+        let output =
+            format_forecast_json("London, England, United Kingdom", &forecast).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(
+            parsed["location"].as_str().unwrap(),
+            "London, England, United Kingdom",
+            "location field should match"
+        );
+        assert_eq!(
+            parsed["days"].as_array().unwrap().len(),
+            3,
+            "should have 3 forecast days from the imperial fixture"
+        );
+        // temperature_unit must be °F
+        assert_eq!(
+            parsed["days"][0]["temperature_unit"].as_str().unwrap(),
+            "\u{b0}F",
+            "temperature_unit should be °F in imperial mode"
+        );
+        // Day 0: max 63.3 °F, min 48.6 °F
+        assert!(
+            (parsed["days"][0]["temperature_max"].as_f64().unwrap() - 63.3).abs() < 0.001,
+            "unexpected day 0 temperature_max in imperial JSON: {}",
+            parsed["days"][0]["temperature_max"]
+        );
+        assert!(
+            (parsed["days"][0]["temperature_min"].as_f64().unwrap() - 48.6).abs() < 0.001,
+            "unexpected day 0 temperature_min in imperial JSON: {}",
+            parsed["days"][0]["temperature_min"]
+        );
+        // Day 1: max 57.4 °F; precipitation 0.17 inch; wind 15.1 mp/h
+        assert!(
+            (parsed["days"][1]["temperature_max"].as_f64().unwrap() - 57.4).abs() < 0.001,
+            "unexpected day 1 temperature_max in imperial JSON: {}",
+            parsed["days"][1]["temperature_max"]
+        );
+        assert!(
+            (parsed["days"][1]["precipitation"].as_f64().unwrap() - 0.17).abs() < 0.001,
+            "unexpected day 1 precipitation in imperial JSON: {}",
+            parsed["days"][1]["precipitation"]
+        );
+        assert_eq!(
+            parsed["days"][1]["precipitation_unit"].as_str().unwrap(),
+            "inch",
+            "precipitation_unit should be inch in imperial mode"
+        );
+        assert!(
+            (parsed["days"][1]["wind_speed_max"].as_f64().unwrap() - 15.1).abs() < 0.001,
+            "unexpected day 1 wind_speed_max in imperial JSON: {}",
+            parsed["days"][1]["wind_speed_max"]
+        );
+        assert_eq!(
+            parsed["days"][1]["wind_speed_unit"].as_str().unwrap(),
+            "mp/h",
+            "wind_speed_unit should be mp/h in imperial mode"
+        );
+        // All three dates must be present
+        assert_eq!(parsed["days"][0]["date"].as_str().unwrap(), "2026-04-18");
+        assert_eq!(parsed["days"][1]["date"].as_str().unwrap(), "2026-04-19");
+        assert_eq!(parsed["days"][2]["date"].as_str().unwrap(), "2026-04-20");
+        // Descriptions from weather codes 2, 61, 3
+        assert_eq!(
+            parsed["days"][0]["description"].as_str().unwrap(),
+            "Partly cloudy",
+            "day 0 description should be Partly cloudy for code 2"
+        );
+        assert_eq!(
+            parsed["days"][1]["description"].as_str().unwrap(),
+            "Slight rain",
+            "day 1 description should be Slight rain for code 61"
+        );
+        assert_eq!(
+            parsed["days"][2]["description"].as_str().unwrap(),
+            "Overcast",
+            "day 2 description should be Overcast for code 3"
+        );
+    }
+
     // ── format_marine_json ───────────────────────────────────────────────────
 
     fn sample_marine() -> MarineResponse {
