@@ -159,4 +159,38 @@ mod tests {
     fn test_urlencoding_plain() {
         assert_eq!(urlencoding("london"), "london");
     }
+
+    #[test]
+    fn test_urlencoding_multiple_spaces() {
+        assert_eq!(urlencoding("los angeles ca"), "los%20angeles%20ca");
+    }
+
+    #[test]
+    fn test_urlencoding_ampersand() {
+        assert_eq!(urlencoding("fish&chips"), "fish%26chips");
+    }
+
+    #[test]
+    fn test_urlencoding_question_mark() {
+        assert_eq!(urlencoding("what?town"), "what%3Ftown");
+    }
+
+    #[test]
+    fn test_urlencoding_all_special_chars() {
+        assert_eq!(urlencoding("a b&c?d"), "a%20b%26c%3Fd");
+    }
+
+    #[test]
+    fn test_fetch_forecast_london() {
+        let mock = mock_with_london();
+        let result = fetch_forecast(&mock, 51.5085, -0.1257, 3);
+        assert!(result.is_ok(), "fetch_forecast failed: {result:?}");
+        let forecast = result.unwrap();
+        assert_eq!(forecast.daily.time.len(), 3, "expected 3 forecast days");
+        assert_eq!(forecast.daily.time[0], "2026-04-18");
+        assert!(
+            (forecast.daily.temperature_2m_max[0] - 17.4).abs() < 0.01,
+            "unexpected max temperature"
+        );
+    }
 }
