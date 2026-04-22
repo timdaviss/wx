@@ -345,6 +345,49 @@ mod tests {
     }
 
     #[test]
+    fn test_now_london_json_output_with_imperial_units() {
+        // Verify that format_current_json produces correct field values and
+        // unit strings when the underlying data comes from the imperial fixture.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body =
+            std::fs::read_to_string("tests/fixtures/now_london_imperial.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::json::format_current_json(&display_name, &weather);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert!(
+            (parsed["temperature"].as_f64().unwrap() - 60.4).abs() < 0.001,
+            "unexpected temperature in imperial JSON output"
+        );
+        assert_eq!(
+            parsed["temperature_unit"].as_str().unwrap(),
+            "\u{b0}F",
+            "temperature unit should be °F"
+        );
+        assert_eq!(
+            parsed["wind_speed_unit"].as_str().unwrap(),
+            "mp/h",
+            "wind speed unit should be mp/h"
+        );
+        assert!(
+            (parsed["wind_speed"].as_f64().unwrap() - 8.5).abs() < 0.001,
+            "unexpected wind speed in imperial JSON output"
+        );
+        assert_eq!(
+            parsed["humidity_unit"].as_str().unwrap(),
+            "%",
+            "humidity unit should be %"
+        );
+    }
+
+    #[test]
     fn test_location_not_found_error() {
         let mut mock = MockHttpClient::new();
         // Return an empty results array to simulate a location that isn't found.
