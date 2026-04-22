@@ -95,8 +95,8 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
     let mut out = format!("{location}\n");
     // Header row
     out.push_str(&format!(
-        "{:<w_date$}  {:<w_desc$}  {:<w_high$}  {:<w_low$}  {:<w_precip$}  Wind\n",
-        "Date", "Description", "High", "Low", "Precip",
+        "{:<w_date$}  {:<w_desc$}  {:<w_high$}  {:<w_low$}  {:<w_precip$}  {:<w_wind$}\n",
+        "Date", "Description", "High", "Low", "Precip", "Wind",
     ));
     out.push_str(&"─".repeat(separator_total));
     out.push('\n');
@@ -142,8 +142,8 @@ pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
 
     let mut out = format!("Marine Conditions — {location}\n");
     out.push_str(&format!(
-        "{:<w_time$}  {:<w_height$}  {:<w_period$}  Direction\n",
-        "Time", "Wave Ht", "Period",
+        "{:<w_time$}  {:<w_height$}  {:<w_period$}  {:<w_direction$}\n",
+        "Time", "Wave Ht", "Period", "Direction",
     ));
     out.push_str(&"\u{2500}".repeat(separator_total));
     out.push('\n');
@@ -413,6 +413,27 @@ mod tests {
         assert_eq!(lines.len(), 6, "expected 6 lines: location + header + separator + 3 rows");
     }
 
+    #[test]
+    fn test_forecast_table_header_and_separator_same_width() {
+        // The header row must be exactly as wide as the separator line so the
+        // table is visually square.  Previously the last column header ("Wind")
+        // was printed without padding, making the header shorter than the
+        // separator whenever wind data like "18.5 km/h" is longer than "Wind".
+        let output = format_forecast_table("London", &sample_forecast());
+        let lines: Vec<&str> = output.lines().collect();
+        // lines[0] = location, lines[1] = header, lines[2] = separator
+        let header_len = lines[1].chars().count();
+        let separator_len = lines[2].chars().count();
+        assert_eq!(
+            header_len, separator_len,
+            "header row and separator must be the same width; \
+             header={header_len}, separator={separator_len}\n\
+             header: {}\n\
+             sep:    {}",
+            lines[1], lines[2],
+        );
+    }
+
     // ── integration with fixtures ─────────────────────────────────────────────
 
     #[test]
@@ -504,6 +525,27 @@ mod tests {
         let output = format_marine_table("London", &sample_marine());
         let lines: Vec<&str> = output.lines().collect();
         assert_eq!(lines.len(), 5, "expected title + header + separator + 2 data rows");
+    }
+
+    #[test]
+    fn test_marine_table_header_and_separator_same_width() {
+        // The header row must be exactly as wide as the separator line so the
+        // table is visually square.  Previously the last column header
+        // ("Direction") was printed without padding, which would have caused a
+        // mismatch had data values ever exceeded the header width.
+        let output = format_marine_table("London", &sample_marine());
+        let lines: Vec<&str> = output.lines().collect();
+        // lines[0] = title, lines[1] = header, lines[2] = separator
+        let header_len = lines[1].chars().count();
+        let separator_len = lines[2].chars().count();
+        assert_eq!(
+            header_len, separator_len,
+            "header row and separator must be the same width; \
+             header={header_len}, separator={separator_len}\n\
+             header: {}\n\
+             sep:    {}",
+            lines[1], lines[2],
+        );
     }
 
     #[test]
