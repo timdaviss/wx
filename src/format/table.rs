@@ -75,42 +75,20 @@ pub fn format_current_table(location: &str, weather: &CurrentWeatherResponse) ->
 pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> String {
     let daily = &forecast.daily;
     let units = &forecast.daily_units;
-    // Pre-render every cell value.
+    // Pre-render every cell value and compute column widths in one step.
     let dates: Vec<&str> = daily.time.iter().map(String::as_str).collect();
-    let descriptions: Vec<&str> = daily
-        .weather_code
-        .iter()
-        .map(|&c| weather_description(c))
-        .collect();
-    let highs: Vec<String> = daily
-        .temperature_2m_max
-        .iter()
-        .map(|t| format!("{t} {}", units.temperature_2m_max))
-        .collect();
-    let lows: Vec<String> = daily
-        .temperature_2m_min
-        .iter()
-        .map(|t| format!("{t} {}", units.temperature_2m_min))
-        .collect();
-    let precips: Vec<String> = daily
-        .precipitation_sum
-        .iter()
-        .map(|p| format!("{p} {}", units.precipitation_sum))
-        .collect();
-    let winds: Vec<String> = daily
-        .wind_speed_10m_max
-        .iter()
-        .map(|w| format!("{w} {}", units.wind_speed_10m_max))
-        .collect();
-
-    // Compute column widths as max(header, data values).
+    let descriptions: Vec<&str> = daily.weather_code.iter().map(|&c| weather_description(c)).collect();
     let w_date = column_width("Date", dates.iter().map(|s| s.len()));
     let w_desc = column_width("Description", descriptions.iter().map(|s| s.len()));
-    let w_high = column_width("High", highs.iter().map(|s| s.len()));
-    let w_low = column_width("Low", lows.iter().map(|s| s.len()));
-    let w_precip = column_width("Precip", precips.iter().map(|s| s.len()));
+    let (highs, w_high) = rendered_col("High",
+        daily.temperature_2m_max.iter().map(|t| format!("{t} {}", units.temperature_2m_max)).collect());
+    let (lows, w_low) = rendered_col("Low",
+        daily.temperature_2m_min.iter().map(|t| format!("{t} {}", units.temperature_2m_min)).collect());
+    let (precips, w_precip) = rendered_col("Precip",
+        daily.precipitation_sum.iter().map(|p| format!("{p} {}", units.precipitation_sum)).collect());
     // Last column — no right-padding needed.
-    let w_wind = column_width("Wind", winds.iter().map(|s| s.len()));
+    let (winds, w_wind) = rendered_col("Wind",
+        daily.wind_speed_10m_max.iter().map(|w| format!("{w} {}", units.wind_speed_10m_max)).collect());
 
     let separator_total = w_date + 2 + w_desc + 2 + w_high + 2 + w_low + 2 + w_precip + 2 + w_wind;
 
@@ -154,30 +132,16 @@ pub fn format_forecast_table(location: &str, forecast: &ForecastResponse) -> Str
 pub fn format_marine_table(location: &str, marine: &MarineResponse) -> String {
     let hourly = &marine.hourly;
     let units = &marine.hourly_units;
-    // Pre-render every cell value.
+    // Pre-render every cell value and compute column widths in one step.
     let times: Vec<&str> = hourly.time.iter().map(String::as_str).collect();
-    let heights: Vec<String> = hourly
-        .wave_height
-        .iter()
-        .map(|h| format!("{h:.1} {}", units.wave_height))
-        .collect();
-    let periods: Vec<String> = hourly
-        .wave_period
-        .iter()
-        .map(|p| format!("{p:.1} {}", units.wave_period))
-        .collect();
-    let directions: Vec<String> = hourly
-        .wave_direction
-        .iter()
-        .map(|d| format!("{:.0} {}", d, units.wave_direction))
-        .collect();
-
-    // Compute column widths.
     let w_time = column_width("Time", times.iter().map(|s| s.len()));
-    let w_height = column_width("Wave Ht", heights.iter().map(|s| s.len()));
-    let w_period = column_width("Period", periods.iter().map(|s| s.len()));
+    let (heights, w_height) = rendered_col("Wave Ht",
+        hourly.wave_height.iter().map(|h| format!("{h:.1} {}", units.wave_height)).collect());
+    let (periods, w_period) = rendered_col("Period",
+        hourly.wave_period.iter().map(|p| format!("{p:.1} {}", units.wave_period)).collect());
     // Last column — no right-padding needed.
-    let w_direction = column_width("Direction", directions.iter().map(|s| s.len()));
+    let (directions, w_direction) = rendered_col("Direction",
+        hourly.wave_direction.iter().map(|d| format!("{:.0} {}", d, units.wave_direction)).collect());
 
     let separator_total = w_time + 2 + w_height + 2 + w_period + 2 + w_direction;
 
@@ -242,6 +206,16 @@ pub fn format_air_table(location: &str, air: &AirQualityResponse) -> String {
 /// Return `max(header.len(), max(data))`, falling back to `header.len()`.
 fn column_width(header: &str, data: impl Iterator<Item = usize>) -> usize {
     data.fold(header.len(), |acc, n| acc.max(n))
+}
+
+/// Pre-render a column and compute its display width in one step.
+///
+/// Returns the rendered cell values together with the column width
+/// `max(header.len(), max(cell.len()))`.  Callers no longer need a
+/// separate `column_width` call for each owned-`String` column.
+fn rendered_col(header: &str, values: Vec<String>) -> (Vec<String>, usize) {
+    let w = column_width(header, values.iter().map(|s| s.len()));
+    (values, w)
 }
 
 #[cfg(test)]
@@ -680,6 +654,32 @@ mod tests {
     #[test]
     fn test_column_width_empty_data() {
         let w = column_width("Date", std::iter::empty());
+        assert_eq!(w, "Date".len());
+    }
+
+    // ── rendered_col helper ───────────────────────────────────────────────────
+
+    #[test]
+    fn test_rendered_col_returns_values_and_header_width_when_data_is_shorter() {
+        let values = vec!["a".to_string(), "bb".to_string()];
+        let (out, w) = rendered_col("LongHeader", values.clone());
+        assert_eq!(out, values);
+        assert_eq!(w, "LongHeader".len());
+    }
+
+    #[test]
+    fn test_rendered_col_returns_data_width_when_data_is_longer() {
+        let long = "a_very_long_value".to_string();
+        let expected_len = long.len();
+        let (out, w) = rendered_col("Hi", vec![long.clone()]);
+        assert_eq!(out, vec![long]);
+        assert_eq!(w, expected_len);
+    }
+
+    #[test]
+    fn test_rendered_col_empty_values_uses_header_width() {
+        let (out, w) = rendered_col("Date", vec![]);
+        assert!(out.is_empty());
         assert_eq!(w, "Date".len());
     }
 }
