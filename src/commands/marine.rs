@@ -343,6 +343,44 @@ mod tests {
     }
 
     #[test]
+    fn test_marine_imperial_json_output_contains_ft_unit() {
+        // Verify that format_marine_json produces the correct unit string (ft)
+        // and wave height value when the underlying data comes from the imperial
+        // fixture — closing the gap where marine JSON output was only tested
+        // with metric units.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let marine_body =
+            std::fs::read_to_string("tests/fixtures/marine_london_imperial.json").unwrap();
+        let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
+
+        let output = crate::format::json::format_marine_json(&display_name, &marine);
+        let parsed: serde_json::Value = serde_json::from_str(&output)
+            .unwrap_or_else(|e| panic!("not valid JSON: {e}\n{output}"));
+
+        assert_eq!(parsed["location"].as_str().unwrap(), display_name);
+        assert_eq!(parsed["hours"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            parsed["hours"][0]["wave_height_unit"].as_str().unwrap(),
+            "ft",
+            "imperial wave height unit in JSON should be ft"
+        );
+        assert!(
+            (parsed["hours"][0]["wave_height"].as_f64().unwrap() - 3.9).abs() < 0.001,
+            "unexpected wave height in imperial JSON output: {}",
+            parsed["hours"][0]["wave_height"]
+        );
+        // Period and direction are unchanged between unit systems.
+        assert_eq!(
+            parsed["hours"][0]["wave_period_unit"].as_str().unwrap(),
+            "s",
+            "wave period unit should remain s in imperial mode"
+        );
+    }
+
+    #[test]
     fn test_marine_csv_output_has_header() {
         let marine_body = std::fs::read_to_string("tests/fixtures/marine_london.json").unwrap();
         let marine: MarineResponse = serde_json::from_str(&marine_body).unwrap();
