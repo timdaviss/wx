@@ -10,14 +10,11 @@ pub fn format_current_csv(location: &str, weather: &CurrentWeatherResponse) -> S
     let units = &weather.current_units;
     let description = weather_description(current.weather_code);
 
-    let mut out = String::new();
-    // Header row
-    out.push_str("location,time,weather_code,description,");
-    out.push_str("temperature,temperature_unit,humidity,humidity_unit,");
-    out.push_str("wind_speed,wind_speed_unit\n");
-    // Data row
-    out.push_str(&format!(
-        "{loc},{time},{code},{desc},{temp},{t_unit},{hum},{h_unit},{wind},{w_unit}\n",
+    format!(
+        "location,time,weather_code,description,\
+         temperature,temperature_unit,humidity,humidity_unit,\
+         wind_speed,wind_speed_unit\n\
+         {loc},{time},{code},{desc},{temp},{t_unit},{hum},{h_unit},{wind},{w_unit}\n",
         loc = escape_csv(location),
         time = current.time,
         code = current.weather_code,
@@ -28,8 +25,7 @@ pub fn format_current_csv(location: &str, weather: &CurrentWeatherResponse) -> S
         h_unit = escape_csv(&units.relative_humidity_2m),
         wind = current.wind_speed_10m,
         w_unit = escape_csv(&units.wind_speed_10m),
-    ));
-    out
+    )
 }
 
 /// Format a multi-day forecast as a CSV string.
@@ -112,12 +108,9 @@ pub fn format_air_csv(location: &str, air: &AirQualityResponse) -> String {
     let units = &air.current_units;
     let category = us_aqi_category(current.us_aqi);
 
-    let mut out = String::new();
-    // Header row
-    out.push_str("location,time,pm2_5,pm2_5_unit,pm10,pm10_unit,us_aqi,us_aqi_category,european_aqi\n");
-    // Data row
-    out.push_str(&format!(
-        "{loc},{time},{pm2_5},{pm2_5_unit},{pm10},{pm10_unit},{us_aqi},{category},{european_aqi}\n",
+    format!(
+        "location,time,pm2_5,pm2_5_unit,pm10,pm10_unit,us_aqi,us_aqi_category,european_aqi\n\
+         {loc},{time},{pm2_5},{pm2_5_unit},{pm10},{pm10_unit},{us_aqi},{category},{european_aqi}\n",
         loc = escape_csv(location),
         time = current.time,
         pm2_5 = current.pm2_5,
@@ -127,8 +120,7 @@ pub fn format_air_csv(location: &str, air: &AirQualityResponse) -> String {
         us_aqi = current.us_aqi,
         category = escape_csv(category),
         european_aqi = current.european_aqi,
-    ));
-    out
+    )
 }
 
 /// Escape a field for safe embedding in a CSV value.
