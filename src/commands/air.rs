@@ -228,6 +228,31 @@ mod tests {
         assert!(output.contains("8.2"), "table output should contain PM2.5 from fixture");
     }
 
+    #[test]
+    fn test_air_table_output_has_content() {
+        // Verify that format_air_table produces the expected location, all PM
+        // values, AQI values, AQI category, and timestamp when built from the
+        // air fixture — closing the gap where the air table output path had
+        // only a smoke test.
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_london.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let air_body = std::fs::read_to_string("tests/fixtures/air_london.json").unwrap();
+        let air: AirQualityResponse = serde_json::from_str(&air_body).unwrap();
+
+        let output = crate::format::table::format_air_table(&display_name, &air);
+        assert!(output.contains("London"), "table output should contain location");
+        assert!(output.contains('─'), "table output should contain separator");
+        assert!(output.contains("8.2"), "table output should contain PM2.5 value 8.2");
+        assert!(output.contains("14.7"), "table output should contain PM10 value 14.7");
+        assert!(output.contains("\u{03bc}g/m\u{00b3}"), "table output should contain concentration unit");
+        assert!(output.contains("35"), "table output should contain US AQI value 35");
+        assert!(output.contains("Good"), "table output should contain AQI category 'Good'");
+        assert!(output.contains("22"), "table output should contain European AQI value 22");
+        assert!(output.contains("2026-04-18T18:00"), "table output should contain measurement timestamp");
+    }
+
     // ── us_aqi_category tests ─────────────────────────────────────────────────
 
     #[test]
