@@ -13,8 +13,8 @@
             "has_tests": true
         },
         "air": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "marine": {
             "implemented": false,
@@ -62,7 +62,7 @@
         }
     },
     "summary": {
-        "commands_implemented": 3,
+        "commands_implemented": 4,
         "commands_total": 5,
         "formats_implemented": 4,
         "formats_total": 4,

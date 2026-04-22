@@ -88,6 +88,51 @@ pub struct DailyWeatherUnits {
     pub wind_speed_10m_max: String,
 }
 
+/// Response from Open-Meteo air quality endpoint.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct AirQualityResponse {
+    pub current: AirQualityCurrent,
+    pub current_units: AirQualityUnits,
+}
+
+/// Instantaneous air quality measurements.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct AirQualityCurrent {
+    /// ISO 8601 datetime string of the measurement.
+    pub time: String,
+    /// PM2.5 concentration (μg/m³).
+    pub pm2_5: f64,
+    /// PM10 concentration (μg/m³).
+    pub pm10: f64,
+    /// US Air Quality Index (0–500).
+    pub us_aqi: i32,
+    /// European Air Quality Index (0–500).
+    pub european_aqi: i32,
+}
+
+/// Unit strings for the air quality fields.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct AirQualityUnits {
+    pub pm2_5: String,
+    pub pm10: String,
+    pub us_aqi: String,
+    pub european_aqi: String,
+}
+
+/// Classify a US AQI value into a human-readable category.
+///
+/// Categories follow the EPA's six-tier scale.
+pub fn us_aqi_category(aqi: i32) -> &'static str {
+    match aqi {
+        0..=50 => "Good",
+        51..=100 => "Moderate",
+        101..=150 => "Unhealthy for Sensitive Groups",
+        151..=200 => "Unhealthy",
+        201..=300 => "Very Unhealthy",
+        _ => "Hazardous",
+    }
+}
+
 /// Map WMO weather codes to human-readable descriptions.
 pub fn weather_description(code: i32) -> &'static str {
     match code {

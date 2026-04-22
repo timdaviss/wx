@@ -17,6 +17,9 @@ pub enum Command {
 
     /// Get historical weather for a date range
     History(HistoryArgs),
+
+    /// Get current air quality (PM2.5, PM10, AQI)
+    Air(AirArgs),
 }
 
 #[derive(Parser, Debug)]
@@ -49,6 +52,12 @@ pub struct ForecastArgs {
     /// Unit system for temperatures and wind speed
     #[arg(long, default_value = "metric")]
     pub units: Units,
+}
+
+#[derive(Parser, Debug)]
+pub struct AirArgs {
+    /// Location name (city, address, etc.)
+    pub location: String,
 }
 
 #[derive(Parser, Debug)]
