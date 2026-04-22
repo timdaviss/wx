@@ -53,6 +53,41 @@ pub struct CurrentWeatherUnits {
     pub relative_humidity_2m: String,
 }
 
+/// Response from Open-Meteo daily forecast endpoint.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct ForecastResponse {
+    pub daily: DailyWeather,
+    pub daily_units: DailyWeatherUnits,
+}
+
+/// Per-day forecast data returned by Open-Meteo.
+///
+/// Each field is a parallel array indexed by day.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct DailyWeather {
+    /// ISO 8601 date strings, one per forecast day (e.g. "2026-04-18").
+    pub time: Vec<String>,
+    /// WMO weather interpretation codes, one per day.
+    pub weather_code: Vec<i32>,
+    /// Daily maximum temperature at 2 m, one per day.
+    pub temperature_2m_max: Vec<f64>,
+    /// Daily minimum temperature at 2 m, one per day.
+    pub temperature_2m_min: Vec<f64>,
+    /// Total precipitation sum, one per day (mm or inch depending on units).
+    pub precipitation_sum: Vec<f64>,
+    /// Maximum wind speed at 10 m, one per day.
+    pub wind_speed_10m_max: Vec<f64>,
+}
+
+/// Unit strings for the daily forecast fields.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct DailyWeatherUnits {
+    pub temperature_2m_max: String,
+    pub temperature_2m_min: String,
+    pub precipitation_sum: String,
+    pub wind_speed_10m_max: String,
+}
+
 /// Map WMO weather codes to human-readable descriptions.
 pub fn weather_description(code: i32) -> &'static str {
     match code {

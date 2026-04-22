@@ -5,8 +5,8 @@
             "has_tests": true
         },
         "forecast": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "history": {
             "implemented": false,
@@ -62,7 +62,7 @@
         }
     },
     "summary": {
-        "commands_implemented": 1,
+        "commands_implemented": 2,
         "commands_total": 5,
         "formats_implemented": 1,
         "formats_total": 4,
