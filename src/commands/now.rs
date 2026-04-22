@@ -79,6 +79,20 @@ mod tests {
         mock
     }
 
+    fn mock_with_tokyo() -> MockHttpClient {
+        let mut mock = MockHttpClient::new();
+
+        let geo_response = std::fs::read_to_string("tests/fixtures/geocode_tokyo.json")
+            .expect("fixture geocode_tokyo.json");
+        mock.on_url_containing("geocoding-api.open-meteo.com", &geo_response);
+
+        let weather_response = std::fs::read_to_string("tests/fixtures/now_tokyo.json")
+            .expect("fixture now_tokyo.json");
+        mock.on_url_containing("api.open-meteo.com/v1/forecast", &weather_response);
+
+        mock
+    }
+
     #[test]
     fn test_now_london_text() {
         let mock = mock_with_london();
@@ -108,5 +122,55 @@ mod tests {
         };
         let result = run(&mock, &args);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_now_tokyo_succeeds() {
+        let mock = mock_with_tokyo();
+        let args = NowArgs {
+            location: "tokyo".to_string(),
+            format: OutputFormat::Text,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_ok(), "now command failed for tokyo: {result:?}");
+    }
+
+    #[test]
+    fn test_now_tokyo_output_contains_expected_fields() {
+        let geo_body = std::fs::read_to_string("tests/fixtures/geocode_tokyo.json").unwrap();
+        let geo: crate::types::GeocodingResponse = serde_json::from_str(&geo_body).unwrap();
+        let display_name = geo.results[0].display_name();
+
+        let weather_body = std::fs::read_to_string("tests/fixtures/now_tokyo.json").unwrap();
+        let weather: crate::types::CurrentWeatherResponse =
+            serde_json::from_str(&weather_body).unwrap();
+
+        let output = crate::format::text::format_current(&display_name, &weather);
+        assert!(output.contains("Tokyo"), "output should contain Tokyo");
+        assert!(output.contains("11"), "output should contain temperature 11");
+        assert!(output.contains("\u{b0}C"), "output should contain unit \u{b0}C");
+        assert!(output.contains("Overcast"), "output should contain weather description");
+        assert!(output.contains("99"), "output should contain humidity 99");
+    }
+
+    #[test]
+    fn test_location_not_found_error() {
+        let mut mock = MockHttpClient::new();
+        // Return an empty results array to simulate a location that isn't found.
+        mock.on_url_containing(
+            "geocoding-api.open-meteo.com",
+            r#"{"results":[]}"#,
+        );
+        let args = NowArgs {
+            location: "atlantis".to_string(),
+            format: OutputFormat::Text,
+        };
+        let result = run(&mock, &args);
+        assert!(result.is_err(), "expected error for unknown location");
+        let msg = result.unwrap_err().to_string();
+        assert!(
+            msg.contains("Location not found"),
+            "error message should mention 'Location not found', got: {msg}"
+        );
     }
 }
