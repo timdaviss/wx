@@ -5,20 +5,20 @@
             "has_tests": true
         },
         "forecast": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "history": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "air": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "marine": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         }
     },
     "formats": {
@@ -27,16 +27,16 @@
             "has_tests": true
         },
         "json": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "csv": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         },
         "table": {
-            "implemented": false,
-            "has_tests": false
+            "implemented": true,
+            "has_tests": true
         }
     },
     "options": {
@@ -45,7 +45,7 @@
             "has_tests": false
         },
         "units_imperial": {
-            "implemented": false,
+            "implemented": true,
             "has_tests": false
         },
         "config_file": {
@@ -62,11 +62,11 @@
         }
     },
     "summary": {
-        "commands_implemented": 1,
+        "commands_implemented": 5,
         "commands_total": 5,
-        "formats_implemented": 1,
+        "formats_implemented": 4,
         "formats_total": 4,
-        "options_implemented": 1,
+        "options_implemented": 2,
         "options_total": 5
     }
 }

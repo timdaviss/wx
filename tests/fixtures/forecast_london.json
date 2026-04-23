@@ -1,0 +1,29 @@
+{
+    "latitude": 51.5,
+    "longitude": -0.120000124,
+    "generationtime_ms": 0.21302700042724609,
+    "utc_offset_seconds": 0,
+    "timezone": "GMT",
+    "timezone_abbreviation": "GMT",
+    "elevation": 23.0,
+    "daily_units": {
+        "time": "iso8601",
+        "weather_code": "wmo code",
+        "temperature_2m_max": "\u00b0C",
+        "temperature_2m_min": "\u00b0C",
+        "precipitation_sum": "mm",
+        "wind_speed_10m_max": "km/h"
+    },
+    "daily": {
+        "time": [
+            "2026-04-18",
+            "2026-04-19",
+            "2026-04-20"
+        ],
+        "weather_code": [2, 61, 3],
+        "temperature_2m_max": [17.4, 14.1, 12.8],
+        "temperature_2m_min": [9.2, 10.5, 8.7],
+        "precipitation_sum": [0.0, 4.2, 1.1],
+        "wind_speed_10m_max": [18.5, 24.3, 15.9]
+    }
+}
